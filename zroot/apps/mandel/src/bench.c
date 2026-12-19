@@ -32,14 +32,13 @@ static int cmd_clk(const struct shell *sh, size_t argc, char **argv)
 		int64_t khz = arg_u32(argv[1], 10);
 		int64_t src = argc > 2 ? arg_u32(argv[2], 10) : CONFIG_ZHEX_Q6_PLL_SRC;
 		int64_t outputs = argc > 3 ? arg_u32(argv[3], 0) : Q6CLK_OUTPUTS;
-		int64_t steps = argc > 4 ? arg_u32(argv[4], 0) : Q6CLK_PREP_DEFAULT;
 		int ret;
 
-		if (khz < 0 || src < 0 || outputs < 0 || steps < 0) {
-			shell_error(sh, "clk: expected numbers: kHz [src [outputs [steps]]]");
+		if (khz < 0 || src < 0 || outputs < 0) {
+			shell_error(sh, "clk: expected numbers: kHz [src [outputs]]");
 			return -EINVAL;
 		}
-		ret = q6clk_set_khz((uint32_t)khz, (uint32_t)src, (uint32_t)outputs, (uint32_t)steps);
+		ret = q6clk_set_khz((uint32_t)khz, (uint32_t)src, (uint32_t)outputs);
 		if (ret < 0) {
 			shell_error(sh, "clk: set %u kHz from source %u failed (%d)", (uint32_t)khz,
 				    (uint32_t)src, ret);
@@ -52,9 +51,9 @@ static int cmd_clk(const struct shell *sh, size_t argc, char **argv)
 		    r.core_cbcr);
 	shell_print(sh, "clk: pll mode %08x l %08x user %08x user_u %08x config %08x status %08x",
 		    r.pll_mode, r.pll_l, r.pll_user, r.pll_user_u, r.pll_config, r.pll_status);
-	shell_print(sh, "clk: last start: aon %08x scc %08x bypass %08x reset %08x/%08x end %08x/%08x lock %d",
-		    r.last.aon, r.last.scc, r.last.mode_bypass, r.last.mode_reset,
-		    r.last.status_reset, r.last.mode_end, r.last.status_end, r.last.lock_cyc);
+	shell_print(sh, "clk: last start: bypass %08x reset %08x/%08x end %08x/%08x lock %d",
+		    r.last.mode_bypass, r.last.mode_reset, r.last.status_reset, r.last.mode_end,
+		    r.last.status_end, r.last.lock_cyc);
 	return 0;
 }
 
@@ -99,6 +98,6 @@ static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-SHELL_CMD_ARG_REGISTER(clk, NULL, "[kHz [src [outputs [steps]]]] show or set the QDSP6 core clock (19200, 403200, 595200, 729600, 864000, 921600, 998400)", cmd_clk, 1, 4);
+SHELL_CMD_ARG_REGISTER(clk, NULL, "[kHz [src [outputs]]] show or set the QDSP6 core clock (19200, 403200, 595200, 729600, 864000, 921600, 998400)", cmd_clk, 1, 3);
 SHELL_CMD_ARG_REGISTER(bench, NULL, "[runs] time the Mandelbrot frame and EI inference",
 		       cmd_bench, 1, 1);

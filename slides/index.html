@@ -526,19 +526,19 @@ fx: expected a number in 10..400</div>
 <section class="slide" data-n="15">
 <h2>ADSP vs STM32, same code<small>Hexagon v66 in the QRB2210 LPASS vs the Cortex-M33 STM32U585; bench board console, 19 December; raw lines in RESULTS.md</small></h2>
 <div class="grid2">
- <div class="card"><table>
-  <tr><td></td><td class="dsp">ADSP 19.2 MHz</td><td class="dsp">ADSP 403.2 MHz</td><td class="mcu">STM32 160 MHz</td></tr>
-  <tr><td>Mandelbrot frame</td><td>39.3 ms</td><td>1.87 ms</td><td>8.89 ms</td></tr>
-  <tr><td>Edge Impulse inference</td><td>64.0 ms</td><td>3.06 ms</td><td>17.9 ms</td></tr>
-  <tr><td>Mandelbrot, cycles</td><td>754k</td><td>753k</td><td>1423k</td></tr>
-  <tr><td>Edge Impulse, cycles</td><td>1230k</td><td>1235k</td><td>2858k</td></tr>
+ <div class="card"><table style="font-size:16px;white-space:nowrap">
+  <tr><td></td><td class="dsp">ADSP<br>19.2 MHz</td><td class="dsp">ADSP<br>403.2 MHz</td><td class="dsp">ADSP<br>595.2 MHz</td><td class="mcu">STM32<br>160 MHz</td></tr>
+  <tr><td>Mandelbrot frame</td><td>39.3 ms</td><td>1.87 ms</td><td>1.27 ms</td><td>8.89 ms</td></tr>
+  <tr><td>EI inference</td><td>64.0 ms</td><td>3.06 ms</td><td>2.10 ms</td><td>17.9 ms</td></tr>
+  <tr><td>Mandelbrot cycles</td><td>754k</td><td>753k</td><td>753k</td><td>1423k</td></tr>
+  <tr><td>EI cycles</td><td>1230k</td><td>1235k</td><td>1250k</td><td>2858k</td></tr>
  </table>
  <span class="src">shared/bench on both, reference kernels (no HVX, no CMSIS-NN), same 54433 iterations and the same wave 0.996 score; ADSP clock counted by the core (UPCYCLE vs the 19.2 MHz timer)</span></div>
  <div class="card bar-dsp"><h3 class="dsp">What it means</h3><ul>
-  <li>the DSP boots on the 19.2 MHz crystal: nothing starts its PLL, so the demo runs there</li>
+  <li>the DSP resets onto the 19.2 MHz crystal; our image starts its PLL and the demo runs at 403.2 MHz</li>
   <li>per clock the Hexagon does 1.9x (Mandelbrot) to 2.3x (EI) the work of the M33</li>
-  <li>at its lowest PLL corner, 403.2 MHz, it is 4.8x to 5.8x faster than the STM32</li>
-  <li>the PLL came up once in 11 tries; making it reliable is open (docs/clock.md)</li></ul></div>
+  <li>at 403.2 MHz it is 4.8x to 5.8x faster than the STM32, at 595.2 MHz 7.0x to 8.5x</li>
+  <li>above 595.2 MHz the LPI_CX rail needs a vote first (docs/clock.md)</li></ul></div>
 </div>
 <div class="grid3" style="margin-top:14px">
  <div class="card bar-dsp stat"><span class="lbl">EI inference, ADSP at 403.2 MHz</span><span style="font-size:44px" class="big dsp">3.1 ms</span>RESULTS.md</div>
@@ -620,7 +620,7 @@ qdl --storage emmc \
  <div class="card bar-mcu"><h3 class="mcu">Open, not done</h3><ul>
   <li>which access hit address 0 before the H2 map change</li>
   <li>stop takes 3.3 s with stop-ack; not analysed further</li>
-  <li>the DSP PLL locks unreliably: 403.2 MHz reached once in 11 tries</li>
+  <li>why the DSP PLL never locks when started from SYS_INIT or the work queue (a thread works)</li>
   <li>a real UART for the DSP: desk study only; LPASS has an SSC QUP whose use on this board is unchecked (docs/adsp-uart.md)</li></ul></div>
  <div class="card bar-dsp"><h3 class="dsp">Waits for Tyler</h3><ul>
   <li>post U-Boot "imola: reserve the OP-TEE memory"</li>

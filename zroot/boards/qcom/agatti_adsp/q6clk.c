@@ -7,18 +7,15 @@
  * agatti_1.0; the boot VM maps the block as device memory (ZHEX_LINEAR).
  *
  * The stock image also completes the LPASS AON boot handshake and sets
- * up an SSC_SCC clock first. Both stores fault from this guest and the
- * SSC_SCC registers ignore writes from Linux, so those steps are opt-in
- * (Q6CLK_PREP_AON, Q6CLK_PREP_SCC). Without them the lock detector is
- * unreliable: lock may take milliseconds or never come, and even after
- * lock the RCG switch can time out. Any failure leaves the core on XO.
+ * up SSC bus clocks; the PLL locks without either (the AON register
+ * bus-faults when this guest reads it).
  *
  * SPDX-License-Identifier: Apache-2.0
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <zephyr/kernel.h>
-#include <zephyr/init.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 #include "q6clk.h"
@@ -27,7 +24,7 @@
 #define CORE_CBCR		0x020U
 #define CORE_CMD_RCGR		0x028U
 #define CORE_CFG_RCGR		0x02cU
-#define SS_03C			0x03cU
+#define SLEEP_CBCR		0x03cU
 #define PLL_MODE		0x200U
 #define PLL_L_VAL		0x204U
 #define PLL_ALPHA_VAL		0x208U
@@ -38,12 +35,6 @@
 #define PLL_TEST_CTL		0x21cU
 #define PLL_TEST_CTL_U		0x220U
 #define PLL_STATUS		0x224U
-
-/* LPASS_LPASS_AON_HM_CLK: bit 0 requests, bit 5 reports boot complete */
-#define AON_HM_CLK		0x0a763000U
-#define AON_HM_DONE		BIT(5)
-/* SSC_SCC: an RCG (CMD at +0, CFG at +4) and two enables, names unknown */
-#define SSC_SCC			0x0ac00000U
 
 #define MODE_LOCK_DET		BIT(31)
 #define MODE_RESET_N		BIT(2)
@@ -68,8 +59,18 @@
 #define CFG_MASK		0x71fU
 
 #define XO_KHZ			19200U
-/* 10 ms of the 19.2 MHz timer */
-#define POLL_TIMEOUT_CYC	192000U
+/*
+ * UPDATE clears before the core mux has finished leaving the PLL. With
+ * the PLL turned off right after it, every second switch back to the PLL
+ * hung; 100 us later, three in eight did; 10 ms later, none of 35.
+ */
+#define MUX_DRAIN_US		10000U
+/*
+ * 100 ms of the 19.2 MHz timer: lock takes 3.5 to 14 ms here (the stock
+ * driver allows 200 us), and a switch back to XO was seen to finish
+ * after 10 ms.
+ */
+#define POLL_TIMEOUT_CYC	1920000U
 
 static const struct {
 	uint32_t khz;
@@ -85,8 +86,10 @@ static const struct {
 };
 
 static struct q6clk_trace last;
-/* Q6CLK_PREP_* steps done since this DSP boot */
-static uint32_t prepared;
+/* the sleep clock was enabled since this DSP boot */
+static bool sleep_on;
+/* q6clk_set_khz ran, so the boot thread leaves the clock alone */
+static bool user_set;
 
 static inline uint32_t rd_abs(uint32_t a)
 {
@@ -123,50 +126,35 @@ static int poll(uint32_t a, uint32_t mask, uint32_t want)
 	return -ETIMEDOUT;
 }
 
-static int rcg_switch(uint32_t cmd, uint32_t cfg, uint32_t val)
+static int rcg_switch(uint32_t val)
 {
-	wr_abs(cfg, (rd_abs(cfg) & ~CFG_MASK) | val);
-	wr_abs(cmd, rd_abs(cmd) | CMD_UPDATE);
-	return poll(cmd, CMD_UPDATE, 0) < 0 ? -ETIMEDOUT : 0;
+	wr(CORE_CFG_RCGR, (rd(CORE_CFG_RCGR) & ~CFG_MASK) | val);
+	wr(CORE_CMD_RCGR, rd(CORE_CMD_RCGR) | CMD_UPDATE);
+	return poll(PUB + CORE_CMD_RCGR, CMD_UPDATE, 0) < 0 ? -ETIMEDOUT : 0;
 }
 
 /*
- * What the stock image does before it starts the PLL; steps selects
- * them (Q6CLK_PREP_*), each runs at most once per boot. The AON and
- * SSC_SCC stores fault from this guest.
+ * Back to XO and the PLL off, after the core mux has drained. On XO
+ * already (as after reset) the RCG is left alone: an update there never
+ * completes.
  */
-static int prepare(uint32_t steps)
+static int to_xo(void)
 {
-	int ret;
-
-	steps &= ~prepared;
-	if (steps & Q6CLK_PREP_SS03C) {
-		wr(SS_03C, 1);
-		prepared |= Q6CLK_PREP_SS03C;
-	}
-	if (steps & Q6CLK_PREP_AON) {
-		wr_abs(AON_HM_CLK, rd_abs(AON_HM_CLK) | BIT(0));
-		ret = poll(AON_HM_CLK, AON_HM_DONE, AON_HM_DONE);
-		last.aon = rd_abs(AON_HM_CLK);
-		if (ret < 0) {
-			return -ENODEV;
+	if (rd(CORE_CFG_RCGR) & CFG_SRC_SEL_MASK) {
+		if (rcg_switch(0) < 0) {
+			return -EBUSY;
 		}
-		prepared |= Q6CLK_PREP_AON;
+		k_busy_wait(MUX_DRAIN_US);
 	}
-	if (steps & Q6CLK_PREP_SCC) {
-		ret = rcg_switch(SSC_SCC, SSC_SCC + 4, CFG_SRC_SEL(2) | CFG_SRC_DIV1);
-		last.scc = rd_abs(SSC_SCC + 4);
-		if (ret < 0) {
-			return -ENXIO;
-		}
-		wr_abs(SSC_SCC + 0x1014, rd_abs(SSC_SCC + 0x1014) | BIT(0));
-		wr_abs(SSC_SCC + 0x3020, 1);
-		prepared |= Q6CLK_PREP_SCC;
-	}
+	wr(PLL_MODE, 0);
 	return 0;
 }
 
-int q6clk_set_khz(uint32_t khz, uint32_t src, uint32_t outputs, uint32_t steps)
+static K_MUTEX_DEFINE(q6clk_lock);
+
+BUILD_ASSERT(CONFIG_ZHEX_Q6_CLK_KHZ <= CONFIG_ZHEX_Q6_CLK_MAX_KHZ);
+
+static int set_khz(uint32_t khz, uint32_t src, uint32_t outputs)
 {
 	size_t n;
 	int ret;
@@ -176,28 +164,25 @@ int q6clk_set_khz(uint32_t khz, uint32_t src, uint32_t outputs, uint32_t steps)
 	if (khz != XO_KHZ && n == ARRAY_SIZE(plls)) {
 		return -EINVAL;
 	}
+	if (khz > CONFIG_ZHEX_Q6_CLK_MAX_KHZ) {
+		return -ERANGE;
+	}
 	if (src == 0 || src > 2 || (outputs & ~USER_OUT_MASK)) {
 		return -EINVAL;
 	}
 
-	/*
-	 * Off the PLL first: its L and dividers only change while it is
-	 * off. On XO already (as after reset) the RCG is left alone; an
-	 * update there never completes.
-	 */
-	if (rd(CORE_CFG_RCGR) & CFG_SRC_SEL_MASK) {
-		ret = rcg_switch(PUB + CORE_CMD_RCGR, PUB + CORE_CFG_RCGR, 0);
-		if (ret < 0) {
-			return ret;
-		}
+	/* an update that timed out earlier may still move the core mux */
+	if (rd(CORE_CMD_RCGR) & CMD_UPDATE) {
+		return -EBUSY;
 	}
-	wr(PLL_MODE, 0);
-	if (khz == XO_KHZ) {
-		return 0;
-	}
-	ret = prepare(steps);
-	if (ret < 0) {
+	/* the PLL L and dividers only change while it is off */
+	ret = to_xo();
+	if (ret < 0 || khz == XO_KHZ) {
 		return ret;
+	}
+	if (!sleep_on) {
+		wr(SLEEP_CBCR, 1);
+		sleep_on = true;
 	}
 	wr(PLL_CONFIG_CTL, PLL_CONFIG_VAL);
 	wr(PLL_TEST_CTL, 0);
@@ -223,19 +208,29 @@ int q6clk_set_khz(uint32_t khz, uint32_t src, uint32_t outputs, uint32_t steps)
 		return -EIO;
 	}
 	wr(PLL_MODE, MODE_BYPASSNL | MODE_RESET_N | MODE_OUTCTRL);
-	ret = rcg_switch(PUB + CORE_CMD_RCGR, PUB + CORE_CFG_RCGR,
-			 CFG_SRC_SEL(src) | CFG_SRC_DIV1);
+	ret = rcg_switch(CFG_SRC_SEL(src) | CFG_SRC_DIV1);
 	if (ret < 0) {
+		printk("q6clk: rcg update timeout: cmd %08x cfg %08x mode %08x\n",
+		       rd(CORE_CMD_RCGR), rd(CORE_CFG_RCGR), rd(PLL_MODE));
 		/*
-		 * Back to XO. Should the switch to the PLL have completed
-		 * late and this one not, the core may run from the PLL:
-		 * leave it on.
+		 * Should the switch to the PLL complete late and the one back
+		 * to XO not, the core may run from the PLL: leave it on.
 		 */
-		if (rcg_switch(PUB + CORE_CMD_RCGR, PUB + CORE_CFG_RCGR, 0) < 0) {
+		if (to_xo() < 0) {
 			return -EBUSY;
 		}
-		wr(PLL_MODE, 0);
 	}
+	return ret;
+}
+
+int q6clk_set_khz(uint32_t khz, uint32_t src, uint32_t outputs)
+{
+	int ret;
+
+	k_mutex_lock(&q6clk_lock, K_FOREVER);
+	user_set = true;
+	ret = set_khz(khz, src, outputs);
+	k_mutex_unlock(&q6clk_lock);
 	return ret;
 }
 
@@ -258,6 +253,7 @@ uint32_t q6clk_measure_khz(uint32_t ms)
 
 void q6clk_read(struct q6clk_regs *r)
 {
+	k_mutex_lock(&q6clk_lock, K_FOREVER);
 	r->cmd_rcgr = rd(CORE_CMD_RCGR);
 	r->cfg_rcgr = rd(CORE_CFG_RCGR);
 	r->core_cbcr = rd(CORE_CBCR);
@@ -268,21 +264,33 @@ void q6clk_read(struct q6clk_regs *r)
 	r->pll_config = rd(PLL_CONFIG_CTL);
 	r->pll_status = rd(PLL_STATUS);
 	r->last = last;
+	k_mutex_unlock(&q6clk_lock);
 }
 
-static int q6clk_init(void)
+/*
+ * Started from SYS_INIT, or from the system work queue one second after
+ * boot, the PLL never locked (5 of 5); from a preemptible thread at the
+ * shell's priority it always did. The cause is not known.
+ */
+static void q6clk_boot(void *a, void *b, void *c)
 {
 	uint32_t before = q6clk_measure_khz(20), after;
-	int ret = 0;
+	int ret;
 
-	if (CONFIG_ZHEX_Q6_CLK_KHZ != XO_KHZ) {
-		ret = q6clk_set_khz(CONFIG_ZHEX_Q6_CLK_KHZ, CONFIG_ZHEX_Q6_PLL_SRC, Q6CLK_OUTPUTS,
-				    Q6CLK_PREP_DEFAULT);
+	ARG_UNUSED(a);
+	ARG_UNUSED(b);
+	ARG_UNUSED(c);
+	if (CONFIG_ZHEX_Q6_CLK_KHZ == XO_KHZ) {
+		return;
 	}
+	k_mutex_lock(&q6clk_lock, K_FOREVER);
+	ret = user_set ? -EALREADY :
+	      set_khz(CONFIG_ZHEX_Q6_CLK_KHZ, CONFIG_ZHEX_Q6_PLL_SRC, Q6CLK_OUTPUTS);
+	k_mutex_unlock(&q6clk_lock);
 	after = q6clk_measure_khz(20);
 	printk("zhex clk: core %u kHz at boot, %u kHz after setting %u kHz (%d)\n",
 	       before, after, CONFIG_ZHEX_Q6_CLK_KHZ, ret);
-	return 0;
 }
 
-SYS_INIT(q6clk_init, APPLICATION, 0);
+K_THREAD_DEFINE(zhex_q6clk, 1024, q6clk_boot, NULL, NULL, NULL, K_LOWEST_APPLICATION_THREAD_PRIO,
+		0, 1000);

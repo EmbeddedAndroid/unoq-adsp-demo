@@ -32,3 +32,28 @@ so where the image is handed over. Copy the other partition images from
 the source flat set, regenerate SHA256SUMS and flash the set with qdl
 (docs/flat-image-README.md). Used for UQADSP-261218-44 (devicetree) and
 45 (devicetree plus STM32).
+
+## Image fingerprint: tools/flat-fp.sh
+
+    bash tools/flat-fp.sh get   efi.bin rootfs.img
+    bash tools/flat-fp.sh check efi.bin rootfs.img UQADSP-261219-121
+    bash tools/flat-fp.sh set   efi.bin rootfs.img UQADSP-261219-116 UQADSP-261219-121
+
+The image fingerprint is read back from two places: `zhex.fp=` on the
+UKI command line in efi.bin and `ZHEX_FP` in the rootfs os-release (the
+LAVA image check compares them). `check` fails unless both equal the
+given fingerprint; `set` rewrites both from OLD to NEW, refuses an
+image that does not carry OLD in both, validates both edits before it
+writes either image, checks every UKI byte outside .cmdline unchanged
+and the os-release inode's mode, owner and link count kept, runs e2fsck
+and ends with `check NEW`. NEW may be longer only as far as the
+.cmdline section's raw size allows.
+Tests: tools/tests/flat-fp-test.sh on a copy of a flat set.
+
+A flat set built from another one must get its own fingerprint in both
+places: `flat-fp.sh set` with the base's fingerprint as OLD and the new
+build's as NEW, then `check` before the set is staged or flashed. The
+lab staging scripts do this themselves and refuse a set that fails the
+check. UQADSP-261219-120 was staged before this and carried the base's
+UQADSP-261219-116 on its command line; UQADSP-261219-121 is the same
+image restamped.

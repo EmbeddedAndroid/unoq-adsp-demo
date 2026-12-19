@@ -10,8 +10,9 @@ console. Raw lines are quoted below; nothing is projected.
 | core | Qualcomm Hexagon v66 (QDSP6 V66, REV 0x00004266) in the LPASS of the QRB2210/QCM2290 | STM32U585, Arm Cortex-M33 |
 | software | H2 hypervisor + Zephyr, loaded by remoteproc | Zephyr |
 | clock at boot | 403.2 MHz (QDSP6SS PLL, LowSVS corner, started by our image; the core resets onto the 19.2 MHz XO) | 160 MHz |
-| clocks measured | 19.2, 403.2 and 595.2 MHz | 160 MHz |
+| clocks measured | 19.2 MHz and all six corners, 403.2 to 998.4 MHz | 160 MHz |
 | clock range of the core | 403.2 / 595.2 / 729.6 / 864 / 921.6 / 998.4 MHz corners | up to 160 MHz |
+| vector unit | none: no HVX on this core (docs/bench.md) | none used |
 
 The ADSP clock is read from the core itself: `clk` on the Hexagon console
 counts UPCYCLE (core cycles) against the 19.2 MHz system timer over 100 ms.
@@ -74,9 +75,32 @@ Raw lines (Hexagon console /dev/ttyHEX0, STM32 console ttyHS1):
     bench: mandel 8891 us/frame (min 8888), 54433 iterations
     bench: ei 17860 us/inference (min 17851), top wave 0.996
 
+## Variants on the ADSP
+
+Mojo and -O3 measured at every corner on the rail vote image; HVX and
+MAX probed (neither is available). docs/bench.md has the build flags
+and the numbers at every corner. At 998.4 MHz (998401 kHz read back),
+bench 20:
+
+| | us | vs C -O2 |
+|---|---|---|
+| Mandelbrot, C -O2 (default) | 754 | 1 |
+| Mandelbrot, Mojo 1.2.0 via riscv32 IR retargeted to hexagonv66, -O2 | 745 | 1.2 % faster |
+| Mandelbrot, C -O3 (app sources; the Mojo object stays -O2) | 793 | 5 % slower |
+| EI, C++ -O2 (default) | 1234 | 1 |
+| EI, C++ -O3 | 1220 | 1 % faster |
+
+- HVX: the core has none. H2 reads `hvx contexts 0 vlength 0` from the
+  v66 configuration table, and IPcat places the vector unit on the
+  modem Q6, not the LPASS one.
+- Mojo has no Hexagon target; the Mandelbrot kernel goes through riscv32
+  LLVM IR (tools/mojo2hexagon.sh). The EI classifier was not ported.
+- MAX has no Hexagon backend and cannot run on the ADSP.
+
 ## What is not done
 
 - The boot default stays at 403.2 MHz; 998.4 MHz is reached with
   `clk 998400`. PLL and rail details in docs/clock.md.
-- No HVX or tuned kernels on either side; these are like-for-like
-  reference numbers, not best case.
+- The ADSP has no HVX; the STM32 side uses no CMSIS-NN. The table at
+  the top is like-for-like reference code, not best case.
+- EI in Mojo and MAX on the ADSP: not possible as is (docs/bench.md).

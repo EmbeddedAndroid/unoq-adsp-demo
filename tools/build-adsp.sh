@@ -12,6 +12,9 @@
 # Images: bc0 (stage 0 only, no H2), hello (apps/hexhw + SMP2P ready),
 # mandel (apps/mandel + SMP2P ready; the Edge Impulse export and picolibc
 # from tools/setup-vm.sh).
+# MOJO_OBJ (a /work path from tools/mojo2hexagon.sh) adds the Mojo
+# Mandelbrot to mandel's bench; APP_OPT (e.g. -O3) compiles the app with
+# extra optimisation flags.
 set -euo pipefail
 FP=${1:?fingerprint}
 git config --global --add safe.directory "*"
@@ -29,7 +32,9 @@ mkdir -p $O
   echo "h2 $(git -C $W/zephyr/hexagon-hypervisor rev-parse HEAD) + patches/h2-agatti-linear-breadcrumbs.patch"
   echo "llvm $($TC/clang --version | head -1) (Zephyr)"; echo "h2 compiler $($H2T/bin/hexagon-clang --version | head -1)"
   echo "ei export $(git -C $W/ei-export remote get-url origin) $(git -C $W/ei-export rev-parse HEAD)"
-  echo "picolibc $(git -C $W/modules/picolibc rev-parse HEAD) + patches/picolibc-hexagon-ieeefp.patch"; } > $O/sources.txt
+  echo "picolibc $(git -C $W/modules/picolibc rev-parse HEAD) + patches/picolibc-hexagon-ieeefp.patch"
+  [ -z "${MOJO_OBJ:-}" ] || echo "mojo $MOJO_OBJ $(sha256sum < $MOJO_OBJ | cut -c1-16)"
+  [ -z "${APP_OPT:-}" ] || echo "app opt $APP_OPT"; } > $O/sources.txt
 
 $TC/clang --target=hexagon -mv66 -c "-DFPSTR=\"$FP\"" -DBC=$S0BC $W/stage0/bc0.S -o $O/bc0.o
 sed "s/BASE/$BASE/" $W/stage0/bc0.ld > $O/bc0.ld
@@ -66,7 +71,8 @@ zb() {
 	{ cmake -GNinja -B $O/build-$n -S $src -DBOARD=agatti_adsp \
 		-DBOARD_ROOT=$W/zroot -DSOC_ROOT=$W/zroot "-DCONFIG_ZHEX_FINGERPRINT=\"$FP\"" \
 		-DEXTRA_CONF_FILE=$W/zroot/conf/rdy.conf \
-		-DZEPHYR_MODULES=$W/modules/picolibc -DEI_DIR=$W/ei-export &&
+		-DZEPHYR_MODULES=$W/modules/picolibc -DEI_DIR=$W/ei-export \
+		"-DZHEX_MOJO_OBJ=${MOJO_OBJ:-}" "-DZHEX_APP_OPT=${APP_OPT:-}" &&
 	  ninja -C $O/build-$n; } > $O/zephyr-$n.log 2>&1
 }
 : > $O/images.txt; : > $O/build-failed.txt
@@ -75,6 +81,8 @@ for e in ${LIST:-hello:zroot/apps/hexhw mandel:zroot/apps/mandel}; do
 	IFS=: read -r n src <<< "$e"
 	if zb $n $W/$src; then
 		python3 $W/tools/mkmbn.py $O/$n.mbn $FP $O/loadlinux.elf $O/build-$n/zephyr/zephyr.elf > $O/mkmbn-$n.log
+		[ -z "${APP_OPT:-}" ] || [ $n != mandel ] || python3 $W/tools/check-opt.py \
+			$O/build-$n/compile_commands.json "$APP_OPT" zhex_bench_mandel.c ei.cpp
 		echo $n >> $O/images.txt
 	else
 		echo "$n $src" >> $O/build-failed.txt

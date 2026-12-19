@@ -19,6 +19,12 @@ target_sources(app PRIVATE src/main.c src/fx.c src/fx_effects.c src/fx_expr.c
 if(CONFIG_ZHEX_Q6CLK)
   target_sources(app PRIVATE src/bench.c)
 endif()
+# ZHEX_MOJO_OBJ: shared/bench/zhex_bench_mandel.mojo built by
+# tools/mojo2hexagon.sh; bench times it next to the C frame.
+if(ZHEX_MOJO_OBJ)
+  target_sources(app PRIVATE ${ZHEX_MOJO_OBJ})
+  target_compile_definitions(app PRIVATE ZHEX_BENCH_MOJO=1)
+endif()
 
 file(GLOB_RECURSE EI_TFLM
   ${S}/tensorflow/lite/kernels/*.cc
@@ -55,3 +61,11 @@ target_compile_definitions(app PRIVATE
   EIDSP_USE_CMSIS_DSP=0 EI_CLASSIFIER_TFLITE_ENABLE_CMSIS_NN=0
   EIDSP_QUANTIZE_FILTERBANK=0 TF_LITE_STATIC_MEMORY=1 TF_LITE_DISABLE_X86_NEON=1
   EI_PORTING_ZEPHYR=1)
+
+# ZHEX_APP_OPT: e.g. -O3, for the app (and so both workloads) only. Set on
+# the sources: target options land before Zephyr's -O2 and lose to it.
+if(ZHEX_APP_OPT)
+  separate_arguments(opt UNIX_COMMAND "${ZHEX_APP_OPT}")
+  get_target_property(app_srcs app SOURCES)
+  set_property(SOURCE ${app_srcs} TARGET_DIRECTORY app APPEND PROPERTY COMPILE_OPTIONS ${opt})
+endif()

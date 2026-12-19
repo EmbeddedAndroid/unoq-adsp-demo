@@ -1,7 +1,8 @@
 /*
  * "clk" and "bench" shell commands: read or set the QDSP6 core clock and
  * time the shared workloads (shared/bench) with the scheduler locked, so
- * the frame loop does not run in between.
+ * the frame loop does not run in between. "hwinfo" prints what H2 read
+ * from the core's configuration table, HVX included.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,6 +11,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/shell/shell.h>
 
+#include <hexagon_vm.h>
 #include <q6clk.h>
 #include "zhex_bench.h"
 
@@ -62,6 +64,10 @@ static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
 	int64_t runs = argc > 1 ? arg_u32(argv[1], 10) : 10;
 	uint32_t n = (uint32_t)runs;
 	uint64_t m_sum = 0, e_sum = 0, m_min = UINT64_MAX, e_min = UINT64_MAX;
+#ifdef ZHEX_BENCH_MOJO
+	uint64_t j_sum = 0, j_min = UINT64_MAX;
+	uint32_t j_iters = 0;
+#endif
 	uint32_t iters = 0, score = 0, khz;
 	int top = 0;
 
@@ -88,6 +94,16 @@ static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
 		e_sum += d;
 		e_min = MIN(e_min, d);
 	}
+#ifdef ZHEX_BENCH_MOJO
+	for (uint32_t i = 0; i < n; i++) {
+		uint64_t t0 = k_cycle_get_64(), d;
+
+		j_iters = zhex_bench_mandel_mojo();
+		d = k_cycle_get_64() - t0;
+		j_sum += d;
+		j_min = MIN(j_min, d);
+	}
+#endif
 	k_sched_unlock();
 	shell_print(sh, "bench: adsp core %u kHz, %u runs each", khz, n);
 	shell_print(sh, "bench: mandel %llu us/frame (min %llu), %u iterations",
@@ -95,9 +111,33 @@ static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "bench: ei %llu us/inference (min %llu), top %s %u.%03u",
 		    k_cyc_to_us_floor64(e_sum / n), k_cyc_to_us_floor64(e_min),
 		    top >= 0 && top < 4 ? labels[top] : "error", score / 1000, score % 1000);
+#ifdef ZHEX_BENCH_MOJO
+	shell_print(sh, "bench: mandel-mojo %llu us/frame (min %llu), %u iterations",
+		    k_cyc_to_us_floor64(j_sum / n), k_cyc_to_us_floor64(j_min), j_iters);
+#endif
+	return 0;
+}
+
+static int cmd_hwinfo(const struct shell *sh, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+	ARG_UNUSED(argv);
+
+	shell_print(sh, "hwinfo: rev %08x syscfg %08x cfgbase %08x boot_flags %08x",
+		    hexagon_vm_getinfo(vm_info_rev), hexagon_vm_getinfo(vm_info_syscfg),
+		    hexagon_vm_getinfo(vm_info_cfgbase), hexagon_vm_getinfo(vm_info_boot_flags));
+	shell_print(sh, "hwinfo: hvx contexts %u vlength %u switch %u",
+		    hexagon_vm_getinfo(vm_info_hvx_contexts),
+		    hexagon_vm_getinfo(vm_info_hvx_vlength),
+		    hexagon_vm_getinfo(vm_info_hvx_switch));
+	shell_print(sh, "hwinfo: l2mem %u tcm base %08x size %u hthreads %08x",
+		    hexagon_vm_getinfo(vm_info_l2mem_size), hexagon_vm_getinfo(vm_info_tcm_base),
+		    hexagon_vm_getinfo(vm_info_tcm_size), hexagon_vm_getinfo(vm_info_hthreads));
 	return 0;
 }
 
 SHELL_CMD_ARG_REGISTER(clk, NULL, "[kHz [src [outputs]]] show or set the QDSP6 core clock (19200, 403200, 595200, 729600, 864000, 921600, 998400)", cmd_clk, 1, 3);
 SHELL_CMD_ARG_REGISTER(bench, NULL, "[runs] time the Mandelbrot frame and EI inference",
 		       cmd_bench, 1, 1);
+SHELL_CMD_ARG_REGISTER(hwinfo, NULL, "core revision, configuration and HVX units as H2 reads them",
+		       cmd_hwinfo, 1, 0);

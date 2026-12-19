@@ -19,6 +19,9 @@ extern "C" {
  */
 uint32_t zhex_bench_mandel(void);
 
+/* The same frame from zhex_bench_mandel.mojo */
+uint32_t zhex_bench_mandel_mojo(void);
+
 /* One classification of the fixed "wave" window; returns the top class
  * index, or -1 on a classifier error. *score is its score in 1/1000.
  */

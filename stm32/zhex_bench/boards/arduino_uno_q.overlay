@@ -1,0 +1,6 @@
+/* Console on LPUART1 (PG7/PG8), the UART wired to the QRB2210 (/dev/ttyHS1). */
+/ {
+	chosen {
+		zephyr,console = &lpuart1;
+	};
+};

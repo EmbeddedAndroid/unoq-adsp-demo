@@ -391,7 +391,7 @@ Tyler gave the ask and four short corrections.</p>
 </section>
 
 <section class="slide roomy" data-n="10">
-<h2>By the numbers<small>counted from the records up to 02:15 UTC, not estimated; the interactive effects round after that is on slides 13 to 15</small></h2>
+<h2>By the numbers<small>counted from the records up to 02:15 UTC, not estimated; the interactive effects round after that is on slides 13, 14 and 16</small></h2>
 <div class="grid4">
  <div class="card stat"><span class="lbl">Ask to GO</span><span class="big hot">57 min</span><span class="src">OUTBOX 19:00Z</span></div>
  <div class="card stat"><span class="lbl">Ask to staged image</span><span class="big hot">6 h 37</span><span class="src">OUTBOX 00:40Z</span></div>
@@ -523,7 +523,32 @@ fx: expected a number in 10..400</div>
 <div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">14</div>
 </section>
 
-<section class="slide roomy" data-n="15">
+<section class="slide" data-n="15">
+<h2>ADSP vs STM32, same code<small>Hexagon v66 in the QRB2210 LPASS vs the Cortex-M33 STM32U585; bench board console, 19 December; raw lines in RESULTS.md</small></h2>
+<div class="grid2">
+ <div class="card"><table>
+  <tr><td></td><td class="dsp">ADSP 19.2 MHz</td><td class="dsp">ADSP 403.2 MHz</td><td class="mcu">STM32 160 MHz</td></tr>
+  <tr><td>Mandelbrot frame</td><td>39.3 ms</td><td>1.87 ms</td><td>8.89 ms</td></tr>
+  <tr><td>Edge Impulse inference</td><td>64.0 ms</td><td>3.06 ms</td><td>17.9 ms</td></tr>
+  <tr><td>Mandelbrot, cycles</td><td>754k</td><td>753k</td><td>1423k</td></tr>
+  <tr><td>Edge Impulse, cycles</td><td>1230k</td><td>1235k</td><td>2858k</td></tr>
+ </table>
+ <span class="src">shared/bench on both, reference kernels (no HVX, no CMSIS-NN), same 54433 iterations and the same wave 0.996 score; ADSP clock counted by the core (UPCYCLE vs the 19.2 MHz timer)</span></div>
+ <div class="card bar-dsp"><h3 class="dsp">What it means</h3><ul>
+  <li>the DSP boots on the 19.2 MHz crystal: nothing starts its PLL, so the demo runs there</li>
+  <li>per clock the Hexagon does 1.9x (Mandelbrot) to 2.3x (EI) the work of the M33</li>
+  <li>at its lowest PLL corner, 403.2 MHz, it is 4.8x to 5.8x faster than the STM32</li>
+  <li>the PLL came up once in 11 tries; making it reliable is open (docs/clock.md)</li></ul></div>
+</div>
+<div class="grid3" style="margin-top:14px">
+ <div class="card bar-dsp stat"><span class="lbl">EI inference, ADSP at 403.2 MHz</span><span style="font-size:44px" class="big dsp">3.1 ms</span>RESULTS.md</div>
+ <div class="card bar-mcu stat"><span class="lbl">EI inference, STM32 at 160 MHz</span><span style="font-size:44px" class="big mcu">17.9 ms</span>RESULTS.md</div>
+ <div class="card bar-cpu stat"><span class="lbl">Hexagon work per clock vs the M33</span><span style="font-size:44px" class="big cpu">1.9 to 2.3x</span>RESULTS.md</div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">15</div>
+</section>
+
+<section class="slide roomy" data-n="16">
 <h2>Add an effect on the DSP in a minute<small>one C function, one table line, rebuild, restart the DSP; Linux keeps running</small></h2>
 <div class="grid2">
  <div class="term dspc" style="white-space:pre;font-size:13.5px;line-height:1.5"><span class="t dsp">zroot/apps/mandel/src/fx_effects.c</span>static void sparkle_render(struct fx_ctx *c,
@@ -561,10 +586,10 @@ echo stop &gt; $r/state; echo start &gt; $r/state
 fx sparkle</div>
 </div>
 <p class="mute" style="margin-top:16px;font-size:15px">DSP restart, back in the attract loop with the shell up: <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1909">729928#L1909</a> <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1913">729928#L1913</a> &middot; docs/effects.md in the lane tree: every command, formula mode, the ramp test</p>
-<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">15</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">16</div>
 </section>
 
-<section class="slide roomy" data-n="16">
+<section class="slide roomy" data-n="17">
 <h2>Debug, and try it yourself<small>"OpenOCD for the STM32; does that work on Hexagon too?"</small></h2>
 <div class="grid3">
  <div class="card bar-mcu"><h3 class="mcu">STM32: OpenOCD, yes</h3><ul>
@@ -584,10 +609,10 @@ qdl --storage emmc \
   rawprogram0.xml patch0.xml</div>
 </div>
 <p class="mute" style="margin-top:18px;font-size:15px">docs/flat-image-README.md: qdl steps, STM32 flash and verify, first-boot expectations, fingerprints, LAVA links</p>
-<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">16</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">17</div>
 </section>
 
-<section class="slide roomy" data-n="17">
+<section class="slide roomy" data-n="18">
 <h2>Honest limits, and what is next<small>what did not work, what is unexplained, what waits for a human</small></h2>
 <div class="grid3">
  <div class="card bar-hot"><h3 class="hot">Not working</h3><ul>
@@ -595,13 +620,14 @@ qdl --storage emmc \
  <div class="card bar-mcu"><h3 class="mcu">Open, not done</h3><ul>
   <li>which access hit address 0 before the H2 map change</li>
   <li>stop takes 3.3 s with stop-ack; not analysed further</li>
+  <li>the DSP PLL locks unreliably: 403.2 MHz reached once in 11 tries</li>
   <li>a real UART for the DSP: desk study only; LPASS has an SSC QUP whose use on this board is unchecked (docs/adsp-uart.md)</li></ul></div>
  <div class="card bar-dsp"><h3 class="dsp">Waits for Tyler</h3><ul>
   <li>post U-Boot "imola: reserve the OP-TEE memory"</li>
   <li>Zephyr <code>agatti_adsp</code> board and <code>qcm2290_adsp</code> SoC, drafted</li></ul></div>
 </div>
 <p class="lead" style="margin-top:26px;font-size:21px">The agents did the work; a human set the bar ("do it right or not at all") and kept every decision that leaves the building.</p>
-<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">17</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">18</div>
 </section>
 
 </div>

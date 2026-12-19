@@ -10,9 +10,15 @@ if(NOT EI_DIR)
 endif()
 set(S ${EI_DIR}/edge-impulse-sdk)
 
-target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared)
+set(SHARED ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared)
+target_include_directories(app PRIVATE ${SHARED} ${SHARED}/bench src)
 target_sources(app PRIVATE src/main.c src/fx.c src/fx_effects.c src/fx_expr.c
-			   src/fx_mandel.c src/fx_spectrum.c src/shell_ring.c)
+			   src/fx_mandel.c src/fx_spectrum.c src/shell_ring.c
+			   ${SHARED}/bench/zhex_bench_mandel.c)
+# clk and bench use the board's q6clk driver
+if(CONFIG_ZHEX_Q6CLK)
+  target_sources(app PRIVATE src/bench.c)
+endif()
 
 file(GLOB_RECURSE EI_TFLM
   ${S}/tensorflow/lite/kernels/*.cc

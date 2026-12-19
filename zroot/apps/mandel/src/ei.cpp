@@ -158,3 +158,10 @@ static void ei_main(void *, void *, void *)
 
 /* main (the frame loop) runs at priority 0 */
 K_THREAD_DEFINE(zhex_ei, 65536, ei_main, NULL, NULL, NULL, 5, 0, 0);
+
+/*
+ * The bench workload shares this translation unit: the Edge Impulse SDK
+ * defines functions in its headers, so a second unit that includes
+ * ei_run_classifier.h fails to link.
+ */
+#include "zhex_bench_ei.cpp"

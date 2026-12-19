@@ -29,3 +29,34 @@ config ZHEX_SMP2P_READY
 	  ZHEX_LINEAR (SMEM uncached and QDSP6SS IPC device mappings).
 
 endif
+
+if BOARD_AGATTI_ADSP
+
+config ZHEX_Q6CLK
+	bool "Program the QDSP6 core clock at boot"
+	depends on !HEXAGON_MMU
+	help
+	  Bring up the QDSP6SS PLL and run the core at ZHEX_Q6_CLK_KHZ
+	  instead of the 19.2 MHz XO it starts on. Needs the boot VM's
+	  ZHEX_LINEAR map of the QDSP6SS block. The PLL does not lock
+	  reliably yet (see q6clk.c), so keep the default unless testing.
+
+config ZHEX_Q6_CLK_KHZ
+	int "QDSP6 core clock in kHz (19200 keeps the XO)"
+	depends on ZHEX_Q6CLK
+	default 19200
+	help
+	  One of the Q6 corners in q6clk.c. The core rail (LPI_CX) must
+	  already be at the matching voltage corner: this firmware does not
+	  vote it with RPM and Linux does not vote it for this ADSP.
+
+config ZHEX_Q6_PLL_SRC
+	int "Core RCG source select for the QDSP6SS PLL"
+	depends on ZHEX_Q6CLK
+	range 1 2
+	default 1
+	help
+	  1 is the source the stock image selects and the one that switched
+	  on hardware. Q6CLK_OUTPUTS enables the PLL main and aux2 outputs.
+
+endif

@@ -2,7 +2,7 @@ diff --git a/linux/loadlinux.c b/linux/loadlinux.c
 index ca887058..bf3c5c3c 100644
 --- a/linux/loadlinux.c
 +++ b/linux/loadlinux.c
-@@ -64,6 +64,65 @@ extern void ucos_entry();
+@@ -64,6 +64,67 @@ extern void ucos_entry();
  
  extern void linux_stext();
  
@@ -10,10 +10,11 @@ index ca887058..bf3c5c3c 100644
 +#ifdef ZHEX_LINEAR
 +/*
 + * Identity map for the guest instead of the all-cacheable offset map:
-+ * Zephyr cacheable; the shared page, SMEM, LPASS QDSP6SS (IPC) and
-+ * TCSR mutex as device memory, so the host sees every guest write when
-+ * the guest rings it (SMP2P ready, frames, console). Only the 64 KiB
-+ * TCSR mutex block is mapped low, so a NULL access faults in the guest.
++ * Zephyr cacheable; the shared page, SMEM, LPASS QDSP6SS (IPC, clocks),
++ * the SSC clock block and TCSR mutex as device memory, so the host
++ * sees every guest write when the guest rings it (SMP2P ready, frames,
++ * console). Only the 64 KiB TCSR mutex block is mapped low, so a NULL
++ * access faults in the guest.
 + */
 +#define ZHEX_MAP(pa, perm, c) MEMORY_MAP(((pa) >> 12), perm, c, SIZE_4M, ((pa) >> 12))
 +H2K_linear_fmt_t zhex_pmap[] = {
@@ -25,6 +26,7 @@ index ca887058..bf3c5c3c 100644
 +	ZHEX_MAP(0x53400000, URW, DEVICE_TYPE)
 +	ZHEX_MAP(0x46000000, URW, DEVICE_TYPE)
 +	ZHEX_MAP(0x0a400000, URW, DEVICE_TYPE)
++	ZHEX_MAP(0x0ac00000, URW, DEVICE_TYPE)
 +	MEMORY_MAP((0x00340000 >> 12), URW, DEVICE_TYPE, SIZE_64K, (0x00340000 >> 12))
 +	{ .raw = 0 },
 +};

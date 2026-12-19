@@ -1,0 +1,14 @@
+/out/
+/fw/
+/fw-src/
+/zephyr/
+/modules/
+/ei-export/
+/tools-8.6.05/
+/h2-agatti/
+/stm32-ws/
+/docker/req/
+/local.env
+/fp-counter
+/fp-history.txt
+/meta-unoq-adsp-demo/recipes-demo/zhex-firmware/files/

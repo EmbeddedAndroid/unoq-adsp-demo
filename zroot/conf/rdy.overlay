@@ -1,0 +1,2 @@
+/* CONFIG_ZHEX_SMP2P_READY needs nothing from devicetree */
+/ { };

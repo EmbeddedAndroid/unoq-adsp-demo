@@ -1,0 +1,12 @@
+[Unit]
+Description=UNO Q ADSP demo: program the STM32 bridge firmware over SWD when it changed
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/zhex/zhex-mcu-flash.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

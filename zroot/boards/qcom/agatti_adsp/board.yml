@@ -1,0 +1,6 @@
+board:
+  name: agatti_adsp
+  full_name: Qualcomm QCM2290 (Agatti) ADSP, H2 guest
+  vendor: qcom
+  socs:
+    - name: qcm2290_adsp

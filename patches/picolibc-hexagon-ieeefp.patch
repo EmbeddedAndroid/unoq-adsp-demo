@@ -1,0 +1,15 @@
+diff --git a/newlib/libc/include/machine/ieeefp.h b/newlib/libc/include/machine/ieeefp.h
+index a396092dd..93a0693f1 100644
+--- a/newlib/libc/include/machine/ieeefp.h
++++ b/newlib/libc/include/machine/ieeefp.h
+@@ -258,6 +258,10 @@ warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ #endif
+ #endif
+ 
++#ifdef __HEXAGON_ARCH__
++#define __IEEE_LITTLE_ENDIAN
++#endif
++
+ #ifdef __riscv
+ #if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+ #define __IEEE_BIG_ENDIAN

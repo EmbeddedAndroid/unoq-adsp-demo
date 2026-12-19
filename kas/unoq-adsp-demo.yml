@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
+# UNO Q ADSP demo image: meta-qcom + meta-qcom-arduino (machine uno-q) +
+# meta-unoq-adsp-demo. Boot firmware partitions are swapped for the open
+# boot stack after the build (tools/mk-flat.sh).
+header:
+  version: 14
+  includes:
+    - repo: meta-qcom-arduino
+      file: ci/uno-q.yml
+
+repos:
+  meta-qcom-arduino:
+    url: https://github.com/qualcomm-linux/meta-qcom-arduino
+    branch: main
+    commit: f5f59667454678f2097915e638eac13f8c1fbc38
+  meta-openembedded:
+    url: https://github.com/openembedded/meta-openembedded
+    branch: master
+    layers:
+      meta-oe:
+  unoq-adsp-demo:
+    layers:
+      meta-unoq-adsp-demo:
+
+local_conf_header:
+  zhex: |
+    QCOM_DTB_DEFAULT = "qrb2210-arduino-imola-zhex"
+    IMAGE_INSTALL:append = " zhex-relay zhex-firmware tmux"
+    QCOM_UKI_DEVICETREE = "qrb2210-arduino-imola-zhex.dtb"
+    do_uki[depends] += "devicetree-zhex:do_deploy"
+    do_image_complete[depends] += "devicetree-zhex:do_deploy"
+    KERNEL_CMDLINE_EXTRA:append = " zhex.fp=${ZHEX_FP}"
+    ZHEX_FP ?= "UQADSP-unset"
+    OS_RELEASE_FIELDS:append = " ZHEX_FP"
+    BB_NUMBER_THREADS = "22"
+    PARALLEL_MAKE = "-j 22"
+    PARALLEL_MAKE:pn-llvm-native = "-j 6"
+    PARALLEL_MAKE:pn-llvm = "-j 6"
+
+target:
+  - core-image-base

@@ -1,0 +1,35 @@
+From: Tyler Baker <tyler.baker@oss.qualcomm.com>
+Date: Thu, 3 Dec 2026 06:23:50 +0000
+Subject: [PATCH] board: qualcomm: tfa-optee: enable the OP-TEE library
+
+OPTEE_LIB defaults to y when OPTEE is set, but that default never
+applies here: qcom_defconfig leaves OPTEE off, so its .config records
+"# CONFIG_OPTEE_LIB is not set", and merging tfa-optee.config on top
+turns OPTEE on while the explicit "not set" survives. Without
+OPTEE_LIB, optee_copy_fdt_nodes is a stub, the /firmware/optee node
+never reaches the OS device tree and Linux does not bind its OP-TEE
+driver.
+
+Enable OPTEE_LIB in the fragment, next to OPTEE. An imply or default
+in Kconfig would be overridden the same way.
+
+Fixes: 8459d9c3b415 ("board/qualcomm: Introduce TF-A and OP-TEE config fragment")
+Reviewed-by: Balaji Selvanathan <balaji.selvanathan@oss.qualcomm.com>
+Reviewed-by: Sumit Garg <sumit.garg@oss.qualcomm.com>
+Signed-off-by: Tyler Baker <tyler.baker@oss.qualcomm.com>
+Link: https://listindex.net/m/20261203-monaco-ventuno-q-v3-1-a244055e5e5d@oss.qualcomm.com
+---
+ board/qualcomm/tfa-optee.config | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/board/qualcomm/tfa-optee.config b/board/qualcomm/tfa-optee.config
+index 1e8364c114f..f632dab0677 100644
+--- a/board/qualcomm/tfa-optee.config
++++ b/board/qualcomm/tfa-optee.config
+@@ -2,3 +2,4 @@
+ # source TrustZone stack on Qcom platforms
+ CONFIG_TEE=y
+ CONFIG_OPTEE=y
++CONFIG_OPTEE_LIB=y
+-- 
+2.47.3

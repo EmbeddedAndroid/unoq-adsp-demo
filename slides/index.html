@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Built by agents in a day: Zephyr on the UNO Q Hexagon DSP</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="deck">
+
+<section class="slide" data-n="1">
+<div class="kicker">Edge Impulse engineering &middot; 2026-12-18</div>
+<h1>Built by agents in a day:<br>Zephyr on the <span class="dsp glow">Hexagon DSP</span> of an Arduino UNO Q</h1>
+<p class="lead" style="margin-top:20px">At 18:03 UTC on 17 December Tyler asked for a demo for this meeting. At 00:40 UTC a LAVA-proven flash image was staged.
+In between, a supervised team of coding agents planned, wrote, built, tested on real boards and reviewed the whole stack.
+Tyler gave the ask and four short corrections.</p>
+<div class="grid4" style="margin-top:30px">
+ <div class="card bar-hot stat"><span class="lbl">Ask to staged image</span><span class="big hot">6 h 37</span><span class="src">REQUESTS 18:03Z &rarr; OUTBOX 00:40Z</span></div>
+ <div class="card bar-cpu stat"><span class="lbl">LAVA jobs on 5 boards</span><span class="big cpu">33</span><span class="src">LAVA API, metadata lane=unoq-adsp-demo</span></div>
+ <div class="card bar-dsp stat"><span class="lbl">Fingerprinted builds</span><span class="big dsp">28 + 4</span><span class="src">UQADSP 1..28, QCDFP 2088..2091</span></div>
+ <div class="card bar-mcu stat"><span class="lbl">Must-fix findings in review</span><span class="big mcu">5</span><span class="src">REVIEW.md, 4 passes</span></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">01</div>
+</section>
+
+<section class="slide roomy" data-n="2">
+<h2>The ask, and what came back<small>Tyler, 18:03 UTC, verbatim (abridged); the brain turned it into BRIEF.md two minutes later</small></h2>
+<div class="grid2" style="grid-template-columns:1fr 1.15fr">
+ <div class="card quote"><p>"have a lane use the upstream unoq open firmware, and enable the adsp ... implement this demo using meta-qcom/meta-qcom-arduino layers so it comes up works right when it boots as fast as possible. check on my GitHub there a spi bridge ... get it working end to end in lava, make sure to just openocd to load and debug (does that work on hexagon to ...) I want to use this as an agentic demo for a presentation tomorrow so I need snazzy slides html and pdf"</p></div>
+ <div class="card"><table class="tight">
+  <tr><td>Zephyr on the ADSP, upstream open firmware heads</td><td><span class="pill ok">done</span><a href="https://lava.infra.foundries.io/scheduler/job/729321#L1006">729321</a></td></tr>
+  <tr><td>meta-qcom + meta-qcom-arduino image, demo from boot</td><td><span class="pill ok">done</span><a href="https://lava.infra.foundries.io/scheduler/job/729471#L1248">729471</a></td></tr>
+  <tr><td>Tyler's SPI bridge to the STM32, end to end</td><td><span class="pill ok">done</span><a href="https://lava.infra.foundries.io/scheduler/job/729471#L1499">CRC 673/0</a></td></tr>
+  <tr><td>OpenOCD load and debug of the STM32</td><td><span class="pill ok">done</span><a href="https://lava.infra.foundries.io/scheduler/job/729299">729299</a></td></tr>
+  <tr><td>OpenOCD on Hexagon?</td><td><span class="pill part">no target</span>answered</td></tr>
+  <tr><td>Upstream submission prep</td><td><span class="pill part">drafted</span>nothing posted</td></tr>
+  <tr><td>Flat qdl image + README</td><td><span class="pill ok">staged</span>three lab hosts</td></tr>
+  <tr><td>STM32 console</td><td><span class="pill ok">done</span><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1602">731269</a></td></tr>
+ </table></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">02</div>
+</section>
+
+<section class="slide" data-n="3">
+<h2>How the DSP reaches the LEDs<small>every arrow is the real mechanism; file names are in the lane's git tree</small></h2>
+<svg id="flow" xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 1164 522" width="1152" height="516">
+<style>
+.f-bg{fill:#07090f}
+.f-b{fill:#0e1320;stroke:#1f2a40;stroke-width:1.5}
+.f-d{stroke:#3ddc97}.f-c{stroke:#4cc3ff}.f-m{stroke:#ffb547}
+.f-band{font:600 11px 'JetBrains Mono','DejaVu Sans Mono',monospace;letter-spacing:.14em;fill:#56627a}
+.f-h{font:600 15px 'Space Grotesk',Inter,'Segoe UI',sans-serif}
+.f-hd{fill:#3ddc97}.f-hc{fill:#4cc3ff}.f-hm{fill:#ffb547}
+.f-t{font:12px Inter,'Segoe UI',sans-serif;fill:#b9c5da}
+.f-s{font:500 12px Inter,'Segoe UI',sans-serif;fill:#e9eef7}
+.f-f{font:10px 'JetBrains Mono','DejaVu Sans Mono',monospace;fill:#7f8ca6}
+.f-l{font:11px Inter,'Segoe UI',sans-serif;fill:#dfe6f2}
+.f-sm{font-size:10px}
+.f-a{stroke:#8d9ab3;stroke-width:2;fill:none;marker-end:url(#f-ah)}
+.f-am{stroke:#ffb547;stroke-width:2;fill:none;marker-end:url(#f-ahm)}
+.f-ad{stroke:#3ddc97;stroke-width:1.6;fill:none;stroke-dasharray:5 4;marker-end:url(#f-ahd)}
+.f-adm{stroke:#ffb547;stroke-width:1.6;fill:none;stroke-dasharray:5 4;marker-end:url(#f-ahm)}
+.f-p{font:600 11.5px 'JetBrains Mono','DejaVu Sans Mono',monospace;fill:#7fa6ff}
+.f-pv{font:12px Inter,'Segoe UI',sans-serif;fill:#c9d4e8}
+</style>
+<defs>
+<marker id="f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8d9ab3"/></marker>
+<marker id="f-ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffb547"/></marker>
+<marker id="f-ahd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3ddc97"/></marker>
+</defs>
+<rect class="f-bg" x="-6" y="-6" width="1164" height="522"/>
+<text class="f-band" x="0" y="14">BOOT, ONCE</text>
+<rect class="f-b f-c" x="0" y="24" width="180" height="106" rx="10"/>
+<text class="f-h f-hc" x="12" y="46">Linux boots</text>
+<text class="f-t" x="12" y="64">the UKI devicetree names</text>
+<text class="f-t" x="12" y="80">the ADSP firmware</text>
+<text class="f-t" x="12" y="96">zhex-mandel.mbn</text>
+<text class="f-f" x="12" y="120">devicetree-zhex.bb</text>
+<path class="f-a" d="M182 70H241"/>
+<text class="f-l f-sm" x="185" y="62">q6v5_pas</text>
+<rect class="f-b f-c" x="243" y="24" width="180" height="106" rx="10"/>
+<text class="f-h f-hc" x="255" y="46">OP-TEE PAS</text>
+<text class="f-t" x="255" y="64">Linux copies the image to</text>
+<text class="f-t" x="255" y="80">0x51a00000; the PAS PTA</text>
+<text class="f-t" x="255" y="96">starts it, unsigned</text>
+<text class="f-f" x="255" y="120">optee_os 9db645118356</text>
+<path class="f-a" d="M425 70H484"/>
+<text class="f-l f-sm" x="428" y="62">reset</text>
+<rect class="f-b f-d" x="486" y="24" width="180" height="106" rx="10"/>
+<text class="f-h f-hd" x="498" y="46">H2 + Zephyr, v66</text>
+<text class="f-t" x="498" y="64">Zephyr runs as a guest of</text>
+<text class="f-t" x="498" y="80">the H2 hypervisor; logs</text>
+<text class="f-t" x="498" y="96">to a ring at 0x53400000</text>
+<text class="f-f" x="498" y="120">boards/qcom/agatti_adsp</text>
+<path class="f-a" d="M668 70H727"/>
+<text class="f-l f-sm" x="671" y="62">SMEM 443</text>
+<rect class="f-b f-d" x="729" y="24" width="180" height="106" rx="10"/>
+<text class="f-h f-hd" x="741" y="46">SMP2P "ready"</text>
+<text class="f-t" x="741" y="64">ready bit low, then high</text>
+<text class="f-t" x="741" y="80">in SMEM; QDSP6SS_IPC</text>
+<text class="f-t" x="741" y="96">bit 6 rings GIC SPI 279</text>
+<text class="f-f" x="741" y="120">smp2p_ready.c</text>
+<path class="f-a" d="M911 70H970"/>
+<text class="f-l f-sm" x="914" y="62">q6v5 irq</text>
+<rect class="f-b f-c" x="972" y="24" width="180" height="106" rx="10"/>
+<text class="f-h f-hc" x="984" y="46">remoteproc running</text>
+<text class="f-t" x="984" y="64">440 ms after start; the</text>
+<text class="f-t" x="984" y="80">relay starts, zhex-mcu</text>
+<text class="f-t" x="984" y="96">checks the STM32 image</text>
+<text class="f-f" x="984" y="120">zhex-start.sh</text>
+<text class="f-band" x="0" y="168">EVERY FRAME, 25 FPS TARGET</text>
+<rect class="f-b f-d" x="0" y="178" width="180" height="218" rx="10"/>
+<text class="f-h f-hd" x="12" y="200">Hexagon ADSP</text>
+<text class="f-s" x="12" y="218">Zephyr app "mandel"</text>
+<text class="f-t" x="12" y="240">13&#215;8 effects, 16 levels:</text>
+<text class="f-t" x="12" y="256">attract loop at boot,</text>
+<text class="f-t" x="12" y="272">FFT spectrum, Mandelbrot,</text>
+<text class="f-t" x="12" y="288">fx shell on ttyHEX0</text>
+<text class="f-t" x="12" y="312">cleans L1/L2 to DDR,</text>
+<text class="f-t" x="12" y="328">then publishes head</text>
+<text class="f-f" x="12" y="386">apps/mandel/src/main.c</text>
+<rect class="f-b f-c" x="324" y="178" width="180" height="218" rx="10"/>
+<text class="f-h f-hc" x="336" y="200">Linux, Cortex-A53</text>
+<text class="f-s" x="336" y="218">zhex-relay (systemd)</text>
+<text class="f-t" x="336" y="240">newest frame, 2 px/byte</text>
+<text class="f-t" x="336" y="256">waits for RDY, then one</text>
+<text class="f-t" x="336" y="272">SPI transfer per frame</text>
+<text class="f-t" x="336" y="296">DSP console: ttyHEX0</text>
+<text class="f-t" x="336" y="312">first frame: kernel log</text>
+<text class="f-t" x="336" y="328">counters: /run/zhex/status</text>
+<text class="f-f" x="336" y="386">relay/zhex-relay.c</text>
+<rect class="f-b f-m" x="648" y="178" width="180" height="218" rx="10"/>
+<text class="f-h f-hm" x="660" y="200">STM32U585</text>
+<text class="f-s" x="660" y="218">Zephyr zhex_bridge</text>
+<text class="f-t" x="660" y="240">SPI3 slave, checks CRC</text>
+<text class="f-t" x="660" y="256">TYPE_FB_GRAY 0x06: draw</text>
+<text class="f-t" x="660" y="272">status: frames_drawn,</text>
+<text class="f-t" x="660" y="288">crc_err, fb_crc</text>
+<text class="f-t" x="660" y="312">OpenOCD (SWD) flashes</text>
+<text class="f-t" x="660" y="328">it from Linux if changed</text>
+<text class="f-f" x="660" y="386">zhex_bridge/src/main.c</text>
+<rect class="f-b f-m" x="972" y="178" width="180" height="218" rx="10"/>
+<text class="f-h f-hm" x="984" y="200">LED matrix</text>
+<text class="f-s" x="984" y="218">13&#215;8, charlieplexed</text>
+<path class="f-a" d="M182 256H322"/>
+<text class="f-l" x="188" y="218">frame ring 0x53500000</text>
+<text class="f-l" x="188" y="233">16 slots, uncached</text>
+<text class="f-l" x="188" y="248">DDR page</text>
+<text class="f-l" x="188" y="272">relay maps /dev/mem,</text>
+<text class="f-l" x="188" y="287">polls head every 2 ms</text>
+<path class="f-ad" d="M182 334H322"/>
+<text class="f-l" x="188" y="311">console ring</text>
+<text class="f-l" x="188" y="326">at 0x53400000, as</text>
+<text class="f-l" x="188" y="350">a pty: /dev/ttyHEX0</text>
+<text class="f-f" x="188" y="386">shared/zhex_shm.h</text>
+<path class="f-a" d="M506 256H646"/>
+<text class="f-l" x="512" y="218">SPI mode 0, 2 MHz,</text>
+<text class="f-l" x="512" y="233">64-byte blocks: header,</text>
+<text class="f-l" x="512" y="248">pixels, CRC-16</text>
+<path class="f-am" d="M646 300H506"/>
+<text class="f-l" x="512" y="292">same transfer, MISO:</text>
+<text class="f-l" x="512" y="316">status + fb_crc echo</text>
+<path class="f-adm" d="M646 346H506"/>
+<text class="f-l" x="512" y="362">RDY: PG13 &#8594; gpio70</text>
+<text class="f-f" x="512" y="386">spidev, SE 4a94000</text>
+<path class="f-a" d="M830 284H970"/>
+<text class="f-l" x="836" y="260">display_write(),</text>
+<text class="f-l" x="836" y="275">4-bit to 3-bit gray</text>
+<text class="f-l" x="836" y="302">charlieplex display</text>
+<text class="f-l" x="836" y="317">driver (Zephyr)</text>
+<circle cx="990" cy="250" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1002" cy="250" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1014" cy="250" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1026" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.74"/>
+<circle cx="1038" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.34"/>
+<circle cx="1050" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1062" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="250" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="264" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1002" cy="264" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1014" cy="264" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1026" cy="264" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1038" cy="264" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1050" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1062" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="264" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="278" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1014" cy="278" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1026" cy="278" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1038" cy="278" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1050" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.34"/>
+<circle cx="1062" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="278" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1014" cy="292" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1026" cy="292" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1038" cy="292" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1050" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1062" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="292" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1014" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1026" cy="306" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1038" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.21"/>
+<circle cx="1050" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.74"/>
+<circle cx="1062" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.34"/>
+<circle cx="1074" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="306" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1014" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1026" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.74"/>
+<circle cx="1038" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1050" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1062" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="320" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1014" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1026" cy="334" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1038" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.74"/>
+<circle cx="1050" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.61"/>
+<circle cx="1062" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="334" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="990" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1002" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1014" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1026" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.87"/>
+<circle cx="1038" cy="348" r="4.6" fill="#ff3b30" fill-opacity="1.00"/>
+<circle cx="1050" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.47"/>
+<circle cx="1062" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1074" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1086" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1098" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1110" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1122" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<circle cx="1134" cy="348" r="4.6" fill="#ff3b30" fill-opacity="0.08"/>
+<text class="f-f" x="984" y="386">(illustration)</text>
+<text class="f-band" x="0" y="430">MEASURED IN LAVA</text>
+<a href="https://lava.infra.foundries.io/scheduler/job/729321#L1006"><rect class="f-b" x="0" y="440" width="368" height="64" rx="10"/><text class="f-pv" x="14" y="465">remoteproc start to SMP2P ready: 440 ms</text><text class="f-p" x="14" y="489">729321#L1006</text></a>
+<a href="https://lava.infra.foundries.io/scheduler/job/729529#L2723"><rect class="f-b" x="392" y="440" width="368" height="64" rx="10"/><text class="f-pv" x="406" y="465">first DSP frame on the LEDs: 9.4 s boottime</text><text class="f-p" x="406" y="489">729529#L2723</text></a>
+<a href="https://lava.infra.foundries.io/scheduler/job/729529#L3011"><rect class="f-b" x="784" y="440" width="368" height="64" rx="10"/><text class="f-pv" x="798" y="465">CRC echo: 738 frames match, 0 mismatch</text><text class="f-p" x="798" y="489">729529#L3011</text></a>
+</svg>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">03</div>
+</section>
+
+<section class="slide mid" data-n="4">
+<h2>Who decided, who did the work<small>quotes from the records; the agents never pushed or posted anything</small></h2>
+<div class="grid2" style="grid-template-columns:1fr 1.25fr">
+ <div class="card bar-hot"><h3 class="hot">Tyler (human): the ask, four corrections</h3><ul class="q">
+  <li><b>18:03</b> the ask: scope, upstream firmware, LAVA, slides</li>
+  <li><b>~18:0x</b> "I don't want that fallback option, if it cant be done you need to let me know": no Cortex-A53 fallback</li>
+  <li><b>18:51</b> "do it right or not at all": no workaround for the remoteproc timeout, no kernel hack</li>
+  <li><b>19:34</b> firmware = latest upstream TF-A, OP-TEE, U-Boot, today's heads</li>
+  <li><b>23:13</b> "stage the final build on [the lab host] for flash via conminer"</li></ul>
+  <p class="src" style="margin-top:10px">REQUESTS.md, BRAIN-STATE.md, BRIEF.md</p></div>
+ <div style="display:grid;gap:14px">
+  <div class="card bar-cpu"><h3 class="cpu">Brain: the supervisor session</h3><p>Runs every lane. Wrote BRIEF.md at 18:05: a go/no-go within 90 minutes, three labelled consoles, the deliverable list. Relayed Tyler's corrections; moved the lane to a second account at 20:12.</p></div>
+  <div class="card bar-dsp"><h3 class="dsp">Lane agent: one lane, three sessions</h3><p>18:05 to 20:12 in the brain's session, 20:12 to 01:22 on a second account, resumed from BRIEF, HANDOFF and OUTBOX; this deck in a third. Wrote the code, ran builds on CIL VMs and jobs in LAVA, root-caused each failure, posted 11 status entries to OUTBOX.md.</p></div>
+  <div class="card bar-mcu"><h3 class="mcu">Review agents: read-only, independent</h3><p>Four passes over patches, scripts and docs: style, upstream fit and in-flight overlap (listindex), "does LAVA back this claim".</p></div>
+ </div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">04</div>
+</section>
+
+<section class="slide" data-n="5">
+<h2>The day, from the records<small>UTC, 17 to 18 December; times from OUTBOX.md, git, the CIL and LAVA APIs</small></h2>
+<div class="grid2 tlw">
+<div class="tl">
+ <b>18:03</b><span><span class="hot">Tyler asks</span> <i>REQUESTS.md</i></span>
+ <b>18:10</b><span>first build VM requested <i>CIL lease 2596</i></span>
+ <b>18:1x</b><span>brain: go/no-go by 19:45, no fallback <i>BRIEF.md</i></span>
+ <b>18:21</b><span>first commit: ADSP board port, relay, bridge <i>35ae695</i></span>
+ <b>18:42</b><span>first LAVA job: DSP reads REV 0x4266, v66 <a href="https://lava.infra.foundries.io/scheduler/job/729115#L1027">729115#L1027</a></span>
+ <b>18:51</b><span><span class="hot">Tyler: "do it right or not at all"</span></span>
+ <b>19:00</b><span class="dsp">GO: "Booting Zephyr OS" on the DSP <a href="https://lava.infra.foundries.io/scheduler/job/729118#L1134">729118#L1134</a></span>
+ <b>19:28</b><span>SMP2P ready, remoteproc running, no kernel change <a href="https://lava.infra.foundries.io/scheduler/job/729142#L1003">729142#L1003</a></span>
+<b>19:34</b><span><span class="hot">Tyler: today's upstream firmware heads</span></span>
+ <b>19:36</b><span>cache-clean root cause after a stock run <a href="https://lava.infra.foundries.io/scheduler/job/729198#L1024">729198#L1024</a></span>
+</div>
+<div class="tl">
+ <b>20:00</b><span>firmware from upstream heads; U-Boot crash, posted fix carried <a href="https://lava.infra.foundries.io/scheduler/job/729290">729290</a></span>
+ <b>20:12</b><span>handover to the second account via HANDOFF.md</span>
+ <b>21:25</b><span>ADSP re-proven on the heads <a href="https://lava.infra.foundries.io/scheduler/job/729321#L1006">729321#L1006</a></span>
+ <b>22:41</b><span>review rejects the lane's own kernel patch <i>REVIEW.md</i></span>
+ <b>23:13</b><span><span class="hot">Tyler: stage it on the lab host</span></span>
+ <b>23:58</b><span>Yocto image end to end, CRC 738/0 <a href="https://lava.infra.foundries.io/scheduler/job/729447#L1478">729447#L1478</a></span>
+ <b>00:40</b><span class="mcu">READY: image staged on three lab hosts <a href="https://lava.infra.foundries.io/scheduler/job/729471">729471</a></span>
+ <b>01:02</b><span>review of the lane commits: 2 Must, a 3rd at 01:18 <i>REVIEW.md</i></span>
+ <b>01:14</b><span>second boot proven, as review asked <a href="https://lava.infra.foundries.io/scheduler/job/729529#L2723">729529#L2723</a></span>
+ <b>01:21</b><span>README restaged, VMs released <i>0e7ef1a</i></span>
+</div>
+</div>
+<div class="phases">
+ <div style="flex:57;background:var(--hot)">Feasibility<small>18:03-19:00</small></div>
+ <div style="flex:36;background:var(--dsp)">Handshake<small>-19:36</small></div>
+ <div style="flex:109;background:var(--cpu)">Upstream firmware heads<small>19:36-21:25</small></div>
+ <div style="flex:153;background:#8f7bff">Yocto image, SPI, STM32<small>21:25-23:58</small></div>
+ <div style="flex:83;background:var(--mcu)">Ship, review, re-test<small>23:58-01:21</small></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">05</div>
+</section>
+
+<section class="slide mid" data-n="6">
+<h2>Guardrails that let it go fast<small>standing rules the agents follow on every lane, not written for this demo</small></h2>
+<div class="grid3">
+ <div class="card"><h3>Fingerprint every build</h3><p>Each build gets a new ID, read back from the board before any conclusion. Build 25 still carried build 24's ID: caught, discarded, never flashed, and the script fixed.</p><p class="src">fp-history.txt, c0aaff0</p></div>
+ <div class="card"><h3>Claims need a log line</h3><p>OUTBOX.md statuses cite their LAVA jobs; every measured number in this deck links to its log line, every count to its record.</p><p class="src">OUTBOX.md, EVIDENCE.md</p></div>
+ <div class="card"><h3>Root cause first</h3><p>No timeouts raised, no kernel hacks. The image runs linux-qcom-next with one upstream backport and a config fragment.</p><p class="src">meta-unoq-adsp-demo/recipes-kernel</p></div>
+ <div class="card"><h3>Disposable build VMs</h3><p>Builds run on CIL VMs set up by checked-in scripts; the laptop holds text only. Two x86 VMs (the Hexagon tools are x86-only), released when done; this deck rendered on an arm64 VM.</p><p class="src">tools/setup-vm.sh, CIL 2596, 2598</p></div>
+ <div class="card"><h3>State lives in files</h3><p>BRIEF, HANDOFF, OUTBOX, REVIEW. The switch to a second account at 20:12 resumed from those files.</p><p class="src">HANDOFF.md history</p></div>
+ <div class="card"><h3>Shared boards stay clean</h3><p>Every job definition flashes a board, runs, then restores the stock image for the next team. Nothing posted upstream without Tyler.</p><p class="src">lava/job-*.yaml: stock-restore</p></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">06</div>
+</section>
+
+<section class="slide roomy" data-n="7">
+<h2>Feasibility first: GO in 57 minutes<small>three questions answered on silicon before any demo code mattered</small></h2>
+<div class="grid3">
+ <div class="card bar-dsp stat"><span class="lbl">Which Hexagon?</span><span class="big dsp">v66</span><p>The DSP read its own REV register: 0x4266.</p><a href="https://lava.infra.foundries.io/scheduler/job/729115#L1027">729115#L1027</a></div>
+ <div class="card bar-cpu stat"><span class="lbl">Does the open-firmware PAS run our image?</span><span class="big cpu">Yes</span><p>Unsigned stage-0 ran at the carve-out base and wrote the build ID.</p><a href="https://lava.infra.foundries.io/scheduler/job/729115#L1027">729115#L1027</a></div>
+ <div class="card bar-hot stat"><span class="lbl">Do H2 and Zephyr boot?</span><span class="big hot">Yes</span><p>"Booting Zephyr OS"; 500 ms heartbeats on time.</p><a href="https://lava.infra.foundries.io/scheduler/job/729118#L1134">729118#L1134</a> <a href="https://lava.infra.foundries.io/scheduler/job/729121#L1104">729121#L1104</a></div>
+</div>
+<div class="card" style="margin-top:18px"><h3>The toolchain dead end, found by reading, not guessing</h3><p>The Hexagon SDK 6.4 compiler only targets v68 and newer; open LLVM 22 targets v66 but lacks the <code>-ffixed-r20..r28</code> the H2 hypervisor needs. The agent found Qualcomm's public Hexagon tools 8.6.05, which do both: H2 built with them, Zephyr with LLVM 22.1.4 <code>-mv66</code>.</p><p class="src">OUTBOX.md 18:46Z, 19:00Z</p></div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">07</div>
+</section>
+
+<section class="slide roomy" data-n="8">
+<h2>Dead ends, root-caused with data<small>symptom, cause, fix; the LAVA job that proved the fix</small></h2>
+<table class="small">
+<tr><th>Symptom</th><th>Root cause</th><th>Fix</th><th>Proof</th></tr>
+<tr><td>remoteproc start times out after 5 s; Linux counts the doorbells (<a href="https://lava.infra.foundries.io/scheduler/job/729123#L1137">729123</a>)</td><td>Linux waits for a rising edge of "ready"; a stock run leaves it high, and the DSP's SMEM writes sat in its L2</td><td>ready low, then high, ringing each phase; clean to DDR before every doorbell and frame</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729142#L1003">729142</a> <a href="https://lava.infra.foundries.io/scheduler/job/729198#L1024">729198</a></td></tr>
+<tr><td>U-Boot main reset loop on the UNO Q</td><td>NULL QUP firmware pointer</td><td>carry the posted fix (V. Karunamoorthy)</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729299">729299</a></td></tr>
+<tr><td>no OP-TEE, no remoteproc on the upstream heads</td><td>OP-TEE node and reservation never reach Linux</td><td>OP-TEE library fragment (posted, reviewed) + imola reservation</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729321#L493">729321</a></td></tr>
+<tr><td>ADSP SMMU fault at iova 0</td><td>not root-caused: gone once the H2 map stopped covering PA 0</td><td>map only the TCSR mutex block</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729349">729349</a></td></tr>
+<tr><td>relay dies on the Yocto image</td><td>no /dev/mem in linux-qcom-next</td><td>kernel config fragment</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729447">729447</a></td></tr>
+<tr><td>SPI: "exceeds RAM size (0)"</td><td>QUP SE2..SE5 are minicores</td><td>upstream 0a8d0f1df197 (Igor Opaniuk)</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729447#L1186">729447</a></td></tr>
+<tr><td>STM32 stuck in the ST ROM</td><td>BOOT0 (gpio37) left high by the open boot stack</td><td>gpio-hog low in the demo DT</td><td><a href="https://lava.infra.foundries.io/scheduler/job/729447#L1592">729447</a></td></tr>
+<tr><td>STM32 console silent; ttyHS1 counts only overruns</td><td>the QUP DMA masters as stream 0xe0, the DT lists only 0xe3, so the SMMU blocks it</td><td>list both streams on the QUP wrapper in the demo DT</td><td><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1612">731269</a> <a href="https://lava.infra.foundries.io/scheduler/job/731269#L1625">#L1625</a></td></tr>
+</table>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">08</div>
+</section>
+
+<section class="slide roomy" data-n="9">
+<h2>Independent review caught real bugs<small>4 passes: 5 Must, 13 Should, 11 Nit; every Must fixed; no Must or Should open at 01:19</small></h2>
+<div class="grid2">
+ <div class="card bar-hot"><h3 class="hot">The agent's own kernel patch was wrong</h3><p>22:41: the reviewer showed its root cause was disproved and that upstream already had the right fix. Patch dropped; Igor Opaniuk's 0a8d0f1df197 carried instead.</p></div>
+ <div class="card bar-hot"><h3 class="hot">A boot path nobody had run</h3><p>01:02: every power-up after the first takes the reset-only STM32 path, never tested on hardware. New job 729529: second boot, first frame at 9.4 s, 738/0 CRC.</p></div>
+ <div class="card bar-mcu"><h3 class="mcu">A diagnostic that said "halted" and was not</h3><p>The MCUboot slot diagnostic ran on the live STM32 while its commit message said halted; it locked the core up (<a href="https://lava.infra.foundries.io/scheduler/job/729489#L1318">729489#L1318</a>). Review made it halt first.</p></div>
+ <div class="card bar-mcu"><h3 class="mcu">Docs that claimed more than LAVA showed</h3><p>Commit messages describing fixes the diff did not contain; README numbers without a log line. Rewritten, re-reviewed, restaged at 01:21.</p></div>
+</div>
+<p class="src" style="margin-top:14px">REVIEW.md: U-Boot patches (20:50 fix round), geni-se (22:41), lane commits (01:02), re-reviews (01:18, 01:19); head f3e2b85: no Must or Should open</p>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">09</div>
+</section>
+
+<section class="slide roomy" data-n="10">
+<h2>By the numbers<small>counted from the records up to 02:15 UTC, not estimated; the interactive effects round after that is on slides 13 to 15</small></h2>
+<div class="grid4">
+ <div class="card stat"><span class="lbl">Ask to GO</span><span class="big hot">57 min</span><span class="src">OUTBOX 19:00Z</span></div>
+ <div class="card stat"><span class="lbl">Ask to staged image</span><span class="big hot">6 h 37</span><span class="src">OUTBOX 00:40Z</span></div>
+ <div class="card stat"><span class="lbl">LAVA jobs: complete / canceled</span><span class="big cpu">32 / 1</span><span class="src">LAVA API; 729290 hit the U-Boot crash</span></div>
+ <div class="card stat"><span class="lbl">Board time, unoq-01/02/03/05/08</span><span class="big cpu">4.4 h</span><span class="src">LAVA API start/end times</span></div>
+ <div class="card stat"><span class="lbl">ADSP + STM32 builds</span><span class="big dsp">19</span><span class="src">UQADSP-261217-1..18, 20</span></div>
+ <div class="card stat"><span class="lbl">Firmware builds, upstream heads</span><span class="big dsp">4</span><span class="src">QCDFP-261217-2088..2091 (2088 left no artifacts)</span></div>
+ <div class="card stat"><span class="lbl">Yocto image builds / flashed</span><span class="big dsp">9 / 4</span><span class="src">fp-history.txt (19, 21..28); 23, 26..28</span></div>
+ <div class="card stat"><span class="lbl">Commits in the lane</span><span class="big mcu">41</span><span class="src">git log, before this deck</span></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">10</div>
+</section>
+
+<section class="slide" data-n="11">
+<h2>What the demo does, measured<small>every number links to the LAVA log line it came from</small></h2>
+<div class="grid3">
+ <div class="card bar-dsp stat"><span class="lbl">Remoteproc start to SMP2P ready</span><span class="big dsp">440 ms</span><a href="https://lava.infra.foundries.io/scheduler/job/729321#L1006">729321#L1006</a></div>
+ <div class="card bar-dsp stat"><span class="lbl">DSP frames in a 30 s run</span><span class="big dsp">1379</span><a href="https://lava.infra.foundries.io/scheduler/job/729321#L1114">729321#L1114</a></div>
+ <div class="card bar-dsp stat"><span class="lbl">Render time per frame, worst / budget</span><span class="big dsp">55 / 40 ms</span><a href="https://lava.infra.foundries.io/scheduler/job/729142#L1093">729142#L1093</a></div>
+ <div class="card bar-cpu stat"><span class="lbl">Boot to first DSP frame on the LEDs (17.3 s when it flashes the MCU)</span><span class="big cpu">9.4 s</span><a href="https://lava.infra.foundries.io/scheduler/job/729529#L2723">729529#L2723</a> <a href="https://lava.infra.foundries.io/scheduler/job/729471#L1248">729471#L1248</a></div>
+ <div class="card bar-mcu stat"><span class="lbl">Frames confirmed by the MCU (CRC echo)</span><span class="big mcu">673 / 0 bad</span><a href="https://lava.infra.foundries.io/scheduler/job/729471#L1499">729471#L1499</a></div>
+ <div class="card bar-cpu stat"><span class="lbl">Stop request to core off (stop-ack)</span><span class="big cpu">3.3 s</span><a href="https://lava.infra.foundries.io/scheduler/job/729349#L1148">729349#L1148</a></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">11</div>
+</section>
+
+<section class="slide" data-n="12">
+<h2>Three views of the demo<small>Linux and Hexagon from LAVA 729471, the STM32 shell from 731269: three consoles, labelled physical or virtual, and the STM32 status over SPI</small></h2>
+<div class="grid3" style="flex:1;margin-bottom:8px">
+ <div class="term cpuc" style="white-space:pre-wrap;word-break:break-all;font-size:13.5px;line-height:1.45"><span class="t cpu">Linux &middot; physical UART (debug, ttyMSM0)</span>U-Boot 2027.01-rc4-QCDFP-261217-2091
+[    0.261638] optee: revision 4.11
+[   10.161248] remoteproc remoteproc1: Booting fw image qcom/qcm2290/zhex-mandel.mbn
+[   10.592255] remoteproc remoteproc1: remote processor adsp is now up
+[   10.748693] zhex-relay: start, rdy gpio70, console /dev/ttyHEX0
+[   17.314564] zhex-relay: first DSP frame on the LED matrix: boottime 17310 ms
+[   17.626886] zhex-mcu: flashed and verified 0ef5bd60...; running from flash (pc 0x08017eee)</div>
+ <div class="term dspc" style="white-space:pre-wrap;word-break:break-all;font-size:13.5px;line-height:1.45"><span class="t dsp">Hexagon Zephyr &middot; virtual (/dev/ttyHEX0, shared-memory ring)</span>*** Booting Zephyr OS build v4.5.0-8774-g1806ef860030 ***
+zhex smp2p: slave-kernel now 00000002
+zhex smp2p: ready raised
+zhex mandel: UQADSP-261217-20 on agatti_adsp/qcm2290_adsp, 13x8, 25 fps target
+zhex mandel: frame 1 rendered in 6893 us (iter limit 48)
+zhex mandel: frame 500 target 0 scale 25505/2^28 avg 22401 us worst 27417 us
+zhex mandel: dive 0 done at frame 854
+zhex mandel: frame 1250 target 1 scale 131331/2^28 avg 8039 us worst 10670 us</div>
+ <div class="term mcuc" style="white-space:pre-wrap;word-break:break-all;font-size:13.5px;line-height:1.45"><span class="t mcu">STM32 Zephyr &middot; physical UART (ttyHS1) &middot; <a href="https://lava.infra.foundries.io/scheduler/job/731269#L1602">731269#L1602</a></span>stm32:~$ kernel version
+Zephyr version 4.4.99
+stm32:~$
+[00:00:40.220,000] &lt;inf&gt; charlieplex_bridge:
+  frames 1000 blocks 1000 crc_err 0
+
+# status over SPI (/run/zhex/status),
+#   first, +20 s (729471)
+mcu_frames_drawn   212 -&gt; 673
+mcu_crc_err          0 -&gt; 0
+fb_crc_match       212 -&gt; 673
+fb_crc_mismatch      0 -&gt; 0</div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">12</div>
+</section>
+
+<section class="slide" data-n="13">
+<h2>Interactive: the DSP takes requests<small>Tyler, 02:4x UTC: "is there a better effect to use than mandlebrot it's hard to see in such a low resolution"</small></h2>
+<div class="grid3">
+ <div class="card bar-dsp"><h3 class="dsp">Boots into an attract loop</h3><ul>
+  <li>one pass of the text banner, then fire, ripple, Game of Life, rain for 12 s each</li>
+  <li>Mandelbrot is opt-in: <code>fx mandel</code></li>
+  <li><code>fx spectrum</code>: 128-point FFT on the DSP, fixed point, of a synthesized chord and chirp</li>
+  <li><code>fx ei wave</code>: Edge Impulse classifier on the DSP, 65 ms a window (<a href="https://lava.infra.foundries.io/scheduler/job/731269#L1870">731269</a>)</li></ul>
+  <span class="src">boot default and segments: <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1642">729928#L1642</a> <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1814">729928#L1814</a>; fx_effects.c, fx_spectrum.c</span></div>
+ <div class="term dspc" style="white-space:pre-wrap;font-size:12px;line-height:1.35"><span class="t dsp">/dev/ttyHEX0, help text abridged &middot; <a href="https://lava.infra.foundries.io/scheduler/job/731269#L1676">731269#L1676</a></span>zhex:~$ fx list
+  mandel   Mandelbrot deep zoom
+  ramp     brightness test
+  rain     falling drops with fading trails
+  ripple   rings spreading from random points
+  life     Game of Life on a torus
+  text     scrolling text
+  expr     formula f(t,i,x,y)
+  fire     flames rising from the bottom row
+  spectrum FFT of a synthesized chord and chirp
+  ei       Edge Impulse motion classifier
+* auto     attract loop
+zhex:~$ fx speed 1000
+fx: expected a number in 10..400</div>
+ <div class="card bar-cpu"><h3 class="cpu">Same parameters from Linux</h3><ul>
+  <li><code>zhex-relay set effect=fire speed=150</code></li>
+  <li>versioned control block in shared memory; the DSP checks every field and applies all or nothing</li>
+  <li>out-of-range requests refused and nothing changes: 6 of 6 rejected, effect and speed unchanged</li></ul>
+  <span class="src"><a href="https://lava.infra.foundries.io/scheduler/job/729928#L1849">729928#L1849</a> <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1880">729928#L1880</a>; shared/zhex_shm.h, relay/zhex-relay.c</span></div>
+</div>
+<div class="grid3" style="margin-top:14px">
+ <div class="card bar-dsp stat"><span class="lbl">FFT spectrum, DSP time per frame</span><span style="font-size:44px" class="big dsp">2.3 ms</span><a href="https://lava.infra.foundries.io/scheduler/job/729928#L1806">729928#L1806</a></div>
+ <div class="card bar-cpu stat"><span class="lbl">Boot to first frame, incl. STM32 flash</span><span style="font-size:44px" class="big cpu">16.1 s</span><a href="https://lava.infra.foundries.io/scheduler/job/729928#L1467">729928#L1467</a></div>
+ <div class="card bar-mcu stat"><span class="lbl">Frames confirmed by the MCU in the run</span><span style="font-size:44px" class="big mcu">3955 / 0 bad</span><a href="https://lava.infra.foundries.io/scheduler/job/729928#L1944">729928#L1944</a></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">13</div>
+</section>
+
+<section class="slide" data-n="14">
+<h2>Edge Impulse on the DSP<small>Tyler, 12:4x UTC: "how do people know it's doing inference and how do I demo the edge impluse part"</small></h2>
+<div class="grid3">
+ <div class="card bar-dsp"><h3 class="dsp">Demo it in three steps</h3><ol>
+  <li><code>fx ei idle</code> on /dev/ttyHEX0: the "EI ON DSP" banner, then the I and a full idle bar</li>
+  <li><code>fx ei wave</code> (or <code>snake</code>, <code>updown</code>, <code>random</code>, <code>auto</code>): the panel follows within a second</li>
+  <li><code>zhex-ei-watch</code> on Linux: one line per inference, with the A53 load next to it</li></ol>
+  <span class="src">docs/effects.md; motion classifier exported from Edge Impulse, fresh noise in every window</span></div>
+ <div class="term dspc" style="white-space:pre-wrap;font-size:12px;line-height:1.35"><span class="t dsp">Linux &middot; zhex-ei-watch &middot; <a href="https://lava.infra.foundries.io/scheduler/job/731269#L1922">731269#L1922</a></span>#28 input snake (auto):
+  idle 0.00 snake 0.98 updown 0.02 wave 0.00
+  anomaly -0.14 -&gt; snake, 65953 us
+  | A53 busy 0.7%
+#29 input updown (auto):
+  idle 0.00 snake 0.00 updown 1.00 wave 0.00
+  anomaly 0.53 -&gt; updown, 65912 us
+  | A53 busy 0.6%
+#30 input wave (auto):
+  idle 0.01 snake 0.00 updown 0.00 wave 0.99
+  anomaly 0.40 -&gt; wave, 65520 us
+  | A53 busy 0.9%</div>
+ <div class="card bar-mcu"><h3 class="mcu">What the panel shows</h3><ul>
+  <li>the top class as a letter, a 5-bit inference counter, four score bars</li>
+  <li>an "EI ON DSP" banner first, so the room sees where it runs</li>
+  <li>picking another effect stops the classifier thread (<a href="https://lava.infra.foundries.io/scheduler/job/731269#L1934">731269</a>)</li></ul>
+  <span class="src"><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1891">731269#L1891</a> (panel check) <a href="https://lava.infra.foundries.io/scheduler/job/731269#L1870">731269#L1870</a></span></div>
+</div>
+<div class="grid3" style="margin-top:14px">
+ <div class="card bar-dsp stat"><span class="lbl">One inference on the ADSP</span><span style="font-size:44px" class="big dsp">65 ms</span><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1870">731269#L1870</a></div>
+ <div class="card bar-cpu stat"><span class="lbl">A53 load while it runs</span><span style="font-size:44px" class="big cpu">&lt; 1 %</span><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1922">731269#L1922</a></div>
+ <div class="card bar-mcu stat"><span class="lbl">EI frames drawn by the MCU</span><span style="font-size:44px" class="big mcu">1376</span><a href="https://lava.infra.foundries.io/scheduler/job/731269#L1929">731269#L1929</a></div>
+</div>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">14</div>
+</section>
+
+<section class="slide roomy" data-n="15">
+<h2>Add an effect on the DSP in a minute<small>one C function, one table line, rebuild, restart the DSP; Linux keeps running</small></h2>
+<div class="grid2">
+ <div class="term dspc" style="white-space:pre;font-size:13.5px;line-height:1.5"><span class="t dsp">zroot/apps/mandel/src/fx_effects.c</span>static void sparkle_render(struct fx_ctx *c,
+                           uint8_t *pix)
+{
+        memset(pix, 0, ZHEX_NPIX);
+        for (int k = 0; k &lt; 6; k++)
+                pix[fx_rand(c) % ZHEX_NPIX] = 15;
+}
+
+[ZHEX_FX_SPARKLE] = { "sparkle", "random twinkles",
+                      NULL, sparkle_render, 0 },
+
+/* shared/zhex_shm.h, end of ZHEX_FX_LIST
+   (rebuild the relay too, or it shows "?"): */
+X(SPARKLE, "sparkle")</div>
+ <div class="term cpuc" style="white-space:pre;font-size:12px;line-height:1.4"><span class="t cpu">laptop, build lease, then the board</span>FP=$(tools/fp.sh)
+tar czf - tools zroot shared relay patches \
+  | ssh $A "tar xzf - -C work"
+ssh $A "cd work; sudo docker run --rm \
+  -v \$HOME/work:/work -w /work \
+  -e LIST=mandel:zroot/apps/mandel \
+  zephyr-hexagon:1 bash \
+  /work/tools/build-adsp.sh $FP"
+ssh $A "cat work/out/$FP/mandel.mbn" &gt; mandel.mbn
+
+# board, after copying mandel.mbn over
+cp mandel.mbn \
+  /lib/firmware/qcom/qcm2290/zhex-mandel.mbn
+r=$(grep -l adsp /sys/class/remoteproc/*/name)
+r=${r%/name}
+echo stop &gt; $r/state; echo start &gt; $r/state
+
+# on /dev/ttyHEX0
+fx sparkle</div>
+</div>
+<p class="mute" style="margin-top:16px;font-size:15px">DSP restart, back in the attract loop with the shell up: <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1909">729928#L1909</a> <a href="https://lava.infra.foundries.io/scheduler/job/729928#L1913">729928#L1913</a> &middot; docs/effects.md in the lane tree: every command, formula mode, the ramp test</p>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">15</div>
+</section>
+
+<section class="slide roomy" data-n="16">
+<h2>Debug, and try it yourself<small>"OpenOCD for the STM32; does that work on Hexagon too?"</small></h2>
+<div class="grid3">
+ <div class="card bar-mcu"><h3 class="mcu">STM32: OpenOCD, yes</h3><ul>
+  <li>SWD from QRB2210 GPIOs, OpenOCD <code>linuxgpiod</code></li>
+  <li>flash and verify at boot when the image changes</li>
+  <li>GDB on port 3333; halt before reading</li></ul></div>
+ <div class="card bar-dsp"><h3 class="dsp">Hexagon: no OpenOCD target</h3><ul>
+  <li>no Hexagon target in OpenOCD; LLDB, not GDB</li>
+  <li>off-target: qemu-system-hexagon + LLDB</li>
+  <li>on silicon: console ring, fatal dumps, remoteproc crash reports</li></ul></div>
+ <div class="term" style="height:auto;font-size:13px"><span class="t mute">flash (board in EDL)</span>sha256sum -c SHA256SUMS
+tar xf unoq-adsp-demo-\
+  UQADSP-261218-39.tar.gz
+cd unoq-adsp-demo-UQADSP-261218-39
+qdl --storage emmc \
+  prog_firehose_ddr.elf \
+  rawprogram0.xml patch0.xml</div>
+</div>
+<p class="mute" style="margin-top:18px;font-size:15px">docs/flat-image-README.md: qdl steps, STM32 flash and verify, first-boot expectations, fingerprints, LAVA links</p>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">16</div>
+</section>
+
+<section class="slide roomy" data-n="17">
+<h2>Honest limits, and what is next<small>what did not work, what is unexplained, what waits for a human</small></h2>
+<div class="grid3">
+ <div class="card bar-hot"><h3 class="hot">Not working</h3><ul>
+  <li>modem and video do not boot: the OP-TEE PAS TA rejects them (also on image 28)</li></ul></div>
+ <div class="card bar-mcu"><h3 class="mcu">Open, not done</h3><ul>
+  <li>which access hit address 0 before the H2 map change</li>
+  <li>stop takes 3.3 s with stop-ack; not analysed further</li>
+  <li>a real UART for the DSP: desk study only; LPASS has an SSC QUP whose use on this board is unchecked (docs/adsp-uart.md)</li></ul></div>
+ <div class="card bar-dsp"><h3 class="dsp">Waits for Tyler</h3><ul>
+  <li>post U-Boot "imola: reserve the OP-TEE memory"</li>
+  <li>Zephyr <code>agatti_adsp</code> board and <code>qcm2290_adsp</code> SoC, drafted</li></ul></div>
+</div>
+<p class="lead" style="margin-top:26px;font-size:21px">The agents did the work; a human set the bar ("do it right or not at all") and kept every decision that leaves the building.</p>
+<div class="foot">UNO Q &middot; built by agents in a day &middot; Edge Impulse 2026-12-18</div><div class="n">17</div>
+</section>
+
+</div>
+</body>
+</html>

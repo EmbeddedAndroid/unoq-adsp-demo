@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_QCM2290_ADSP
+	bool
+
+config SOC
+	default "qcm2290_adsp" if SOC_QCM2290_ADSP

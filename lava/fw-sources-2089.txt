@@ -1,0 +1,10 @@
+tfa 5d91605394ee72b6b678bd4a5bdbe35c490812e2 https://review.trustedfirmware.org/TF-A/trusted-firmware-a integration
+optee_os 9db645118356dcea89385feefcdae095400340d4 https://github.com/OP-TEE/optee_os master
+u-boot 2b2a68fd2c84d9a75fa39025cb9168cf7f3def86 https://git.u-boot-project.org/u-boot/u-boot.git main
+local patches: none
+optee: make PLATFORM=qcom-agatti CFG_ARM64_core=y CFG_TEE_CORE_LOG_LEVEL=2 TEE_IMPL_VERSION=<FP>
+u-boot: qcom_defconfig tfa-optee.config + CONFIG_DEFAULT_DEVICE_TREE=qcom/qrb2210-arduino-imola, LOCALVERSION=-<FP>
+tf-a: make PLAT=uno_q SPD=opteed BUILD_STRING=<FP> LOG_LEVEL=40 BL32=tee-raw.bin BL33=u-boot.bin bl2 fip
+uboot warnings 0
+optee warnings 0
+tfa warnings 0

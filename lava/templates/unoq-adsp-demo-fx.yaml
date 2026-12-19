@@ -1,0 +1,164 @@
+# LAVA job template: flash a demo flat image (docs/flat-image-README.md)
+# with qdl, check the boot firmware fingerprints, run the image and
+# effects checks (dut/image/zhex-image-check.sh, zhex-fx-check.sh), power
+# off and restore the board's stock image. The checks pass only on what
+# the board reads back; see the scripts for each test case.
+#
+# Fill in every @NAME@ (sed -e 's|@IMAGE@|...|g' ...):
+#   @IMAGE@        flat image directory name inside the image tarball,
+#                  e.g. unoq-adsp-demo-UQADSP-261218-46
+#   @IMAGE_URL@    URL of that tarball (tools/mk-flat.sh output)
+#   @CHECK_URL@    URL of a tar with zhex-image-check.sh, zhex-fx-check.sh
+#                  (dut/image) and memdump (tools/build-adsp.sh output),
+#                  unpacked at /zhex on the rootfs
+#   @IMAGE_AUTH@, @CHECK_AUTH@  the artifact server's auth header values
+#                  (drop the headers blocks when the URLs need none)
+#   @FW_FP@        boot firmware fingerprint (tools/build-fw.sh)
+#   @STOCK_URL@, @STOCK_DIR@, @STOCK_AUTH_HEADER@, @STOCK_AUTH@
+#                  the stock UNO Q eMMC flat image to restore, its
+#                  directory name and auth header
+#   @VISIBILITY@   public or personal
+# The stock-restore monitor expects the stock UEFI version string below;
+# change it if the stock image differs.
+# Public proof of this job shape: https://lava.infra.foundries.io/scheduler/job/731269
+device_type: qrb2210-arduino-imola
+job_name: 'unoq-adsp-demo interactive effects: image @IMAGE@, open firmware @FW_FP@'
+priority: medium
+visibility: @VISIBILITY@
+timeouts:
+  job:
+    minutes: 150
+  action:
+    minutes: 10
+  connection:
+    minutes: 61
+context:
+  test_character_delay: 10
+actions:
+- deploy:
+    to: qdl
+    rootfs_image: @IMAGE@/rootfs.img
+    qcomflash:
+      url: @IMAGE_URL@
+      headers:
+        Authorization: @IMAGE_AUTH@
+      format: ext4
+      overlays:
+        lava: true
+        zhex:
+          url: @CHECK_URL@
+          headers:
+            Authorization: @CHECK_AUTH@
+          format: tar
+          path: /zhex
+    timeout:
+      minutes: 20
+      skip: true
+- boot:
+    method: qdl
+    firehose_program: prog_firehose_ddr.elf
+    rawprogram: rawprogram0.xml
+    patch: patch0.xml
+    path: @IMAGE@
+    storage: emmc
+    timeout:
+      minutes: 15
+      skip: true
+- boot:
+    method: minimal
+    timeout:
+      minutes: 1
+      skip: true
+- test:
+    monitors:
+    - name: firmware-fingerprint-cold
+      start: SBL1, End
+      end: Booting Linux on physical CPU
+      pattern: (?P<test_case_id>OP-TEE version|U-Boot|BL31|BL2)(?=[^\r\n]*?@FW_FP@)[^\r\n]*?(?P<result>@FW_FP@)
+      fixupdict:
+        @FW_FP@: pass
+      expected:
+      - bl2
+      - bl31
+      - op_tee_version
+      - u_boot
+    timeout:
+      minutes: 4
+      skip: true
+- boot:
+    method: minimal
+    reset: false
+    auto_login:
+      login_prompt: 'uno-q login:'
+      username: root
+      login_commands:
+      - dmesg -n 1
+    prompts:
+    - 'root@uno-q:~# '
+    - '
+
+      # '
+    timeout:
+      minutes: 6
+      skip: true
+- test:
+    definitions:
+    - from: inline
+      name: zhex-fx
+      path: inline/zhex-fx.yaml
+      repository:
+        metadata:
+          format: Lava-Test Test Definition 1.0
+          name: zhex-fx
+        run:
+          steps:
+          - cat /proc/version /etc/os-release
+          - sh /zhex/zhex-image-check.sh
+          - sh /zhex/zhex-fx-check.sh
+    timeout:
+      minutes: 40
+      skip: true
+- test:
+    interactive:
+    - name: poweroff
+      prompts:
+      - 'reboot: Power down'
+      script:
+      - name: poweroff
+        command: poweroff
+    timeout:
+      minutes: 3
+      skip: true
+- deploy:
+    to: qdl
+    qcomflash:
+      url: @STOCK_URL@
+      headers:
+        @STOCK_AUTH_HEADER@: @STOCK_AUTH@
+    timeout:
+      minutes: 40
+- boot:
+    method: qdl
+    firehose_program: prog_firehose_ddr.elf
+    rawprogram: rawprogram0.xml
+    patch: patch0.xml
+    path: @STOCK_DIR@
+    storage: emmc
+    timeout:
+      minutes: 20
+- boot:
+    method: minimal
+    timeout:
+      minutes: 3
+- test:
+    timeout:
+      minutes: 10
+    monitors:
+    - name: stock-restore
+      start: SBL1, End
+      end: UEFI Total
+      pattern: (?P<test_case_id>UEFI Ver)\s*:\s*(?P<result>5\.0\.250619\.BOOT\.XF\.4\.1\.2-00023-KAMORTALAZ-5)
+      fixupdict:
+        5.0.250619.BOOT.XF.4.1.2-00023-KAMORTALAZ-5: pass
+      expected:
+      - uefi_ver

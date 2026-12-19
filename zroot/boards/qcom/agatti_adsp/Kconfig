@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_AGATTI_ADSP
+
+config ZHEX_FINGERPRINT
+	string "Build fingerprint written to the RAM log"
+	default "ZHEXFP-unset"
+
+config ZHEX_RAMLOG_ADDR
+	hex "Physical address of the RAM log (inside the ADSP carveout)"
+	default 0x53400000
+
+config ZHEX_RAMLOG_SIZE
+	hex "RAM log size"
+	default 0x100000
+
+endif
+
+if BOARD_AGATTI_ADSP
+
+config ZHEX_SMP2P_READY
+	bool "Raise the SMP2P ready bit to Linux at boot"
+	depends on !HEXAGON_MMU
+	help
+	  Set bit 1 (ready) of the ADSP's outbound SMP2P entry
+	  "slave-kernel" (SMEM item 443) and raise the LPASS->APPS IPC interrupt to the
+	  apps processor, so Linux qcom_q6v5_pas completes the start instead
+	  of stopping the core after 5 s. Needs the H2 boot VM built with
+	  ZHEX_LINEAR (SMEM uncached and QDSP6SS IPC device mappings).
+
+endif

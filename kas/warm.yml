@@ -1,0 +1,15 @@
+# Warm-up build: the demo image's configuration without the demo packages,
+# to fill sstate while the demo artifacts are still being built.
+header:
+  version: 14
+  includes:
+    - kas/unoq-adsp-demo.yml
+
+local_conf_header:
+  zhex: |
+    BB_NUMBER_THREADS = "22"
+    PARALLEL_MAKE = "-j 22"
+    PARALLEL_MAKE:pn-llvm-native = "-j 6"
+    PARALLEL_MAKE:pn-llvm = "-j 6"
+    QCOM_DTB_DEFAULT = "qrb2210-arduino-imola"
+    BBMASK += "meta-unoq-adsp-demo/recipes-demo/ meta-unoq-adsp-demo/recipes-bsp/"

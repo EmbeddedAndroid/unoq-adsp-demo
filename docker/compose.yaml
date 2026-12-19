@@ -1,0 +1,8 @@
+services:
+  zhex:
+    build: .
+    image: zephyr-hexagon:1
+    volumes:
+      - ${WORK:-..}:/work
+    working_dir: /work
+    network_mode: host

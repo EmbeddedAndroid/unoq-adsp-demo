@@ -1,0 +1,111 @@
+diff --git a/linux/loadlinux.c b/linux/loadlinux.c
+index ca887058..bf3c5c3c 100644
+--- a/linux/loadlinux.c
++++ b/linux/loadlinux.c
+@@ -64,6 +64,65 @@ extern void ucos_entry();
+ 
+ extern void linux_stext();
+ 
++
++#ifdef ZHEX_LINEAR
++/*
++ * Identity map for the guest instead of the all-cacheable offset map:
++ * Zephyr cacheable; the shared page, SMEM, LPASS QDSP6SS (IPC) and
++ * TCSR mutex as device memory, so the host sees every guest write when
++ * the guest rings it (SMP2P ready, frames, console). Only the 64 KiB
++ * TCSR mutex block is mapped low, so a NULL access faults in the guest.
++ */
++#define ZHEX_MAP(pa, perm, c) MEMORY_MAP(((pa) >> 12), perm, c, SIZE_4M, ((pa) >> 12))
++H2K_linear_fmt_t zhex_pmap[] = {
++	ZHEX_MAP(0x52000000, URWX, L1WB_L2C)
++	ZHEX_MAP(0x52400000, URWX, L1WB_L2C)
++	ZHEX_MAP(0x52800000, URWX, L1WB_L2C)
++	ZHEX_MAP(0x52c00000, URWX, L1WB_L2C)
++	ZHEX_MAP(0x53000000, URWX, L1WB_L2C)
++	ZHEX_MAP(0x53400000, URW, DEVICE_TYPE)
++	ZHEX_MAP(0x46000000, URW, DEVICE_TYPE)
++	ZHEX_MAP(0x0a400000, URW, DEVICE_TYPE)
++	MEMORY_MAP((0x00340000 >> 12), URW, DEVICE_TYPE, SIZE_64K, (0x00340000 >> 12))
++	{ .raw = 0 },
++};
++#endif
++
++#ifdef ZHEX_BC
++/* Breadcrumbs for a DSP with no console: progress and H2's view of the
++ * hardware, cleaned to DDR so the host can read them after a reset. */
++static void zhex_bc(unsigned int stage, unsigned int kerror)
++{
++	volatile unsigned int *bc = (volatile unsigned int *)ZHEX_BC;
++	const char *fp = ZHEX_FP;
++	int i;
++
++	bc[0] = 0x56423248;
++	bc[1] = stage;
++	bc[2] = kerror;
++	bc[3] = h2_info(INFO_SSBASE);
++	bc[4] = h2_info(INFO_L2VIC_BASE);
++	bc[5] = h2_info(INFO_TIMER_BASE);
++	bc[6] = h2_info(INFO_TIMER_INT);
++	bc[7] = h2_info(INFO_REV);
++	bc[8] = h2_info(INFO_HTHREADS);
++	bc[9] = h2_info(INFO_BUILD_ID);
++	bc[10] = h2_info(INFO_PHYSADDR);
++	bc[11] = h2_info(INFO_SYSCFG);
++	bc[12] = h2_info(INFO_TLB_SIZE);
++	bc[13] = h2_info(INFO_TCM_BASE);
++	for (i = 0; i < 63 && fp[i]; i++)
++		((volatile char *)&bc[16])[i] = fp[i];
++	((volatile char *)&bc[16])[i] = 0;
++	for (i = 0; i < 256; i += 32)
++		asm volatile("dccleana(%0)" : : "r"((char *)bc + i) : "memory");
++	asm volatile("syncht" : : : "memory");
++	h2_vmtrap_cachectl(2 /* H2K_CACHECTL_L2KILL */, 0, 0);
++}
++#else
++#define zhex_bc(s, k) do { } while (0)
++#endif
++
+ void FAIL(const char *str)
+ {
+ 	PRINTF("linux: FAIL %s\n", str);
+@@ -152,7 +211,11 @@ unsigned long boot_linux(char fname[]) {
+ #ifdef LINUX
+ 	PRINTF("linux: start boot\n");
+ 
++#ifdef ZHEX_LINEAR
++	linux_vm = vm_setup(LINUX_NUM_VCPU, SHARED_INTS, (u32_t)zhex_pmap, 0x1, H2K_ASID_TRANS_TYPE_LINEAR);
++#else
+ 	linux_vm = vm_setup(LINUX_NUM_VCPU, SHARED_INTS, linux_offset.raw, 0x1, H2K_ASID_TRANS_TYPE_OFFSET);
++#endif
+ 	setup_ints(linux_vm, LINUX_NUM_VCPU);
+ 	PRINTF("linux: vm set up\n");
+ 
+@@ -198,10 +261,12 @@ unsigned long boot_linux(char fname[]) {
+ 		 );
+ #endif
+ 
++	zhex_bc(3, 0);
+ 	if (h2_vmboot(linux_stext, &linux_vcpu_stacks[0][VCPU_STACK_SIZE - 1],
+ 								0, LINUX_VM_PRIO, linux_vm) == -1) FAIL("linux vmboot");
+ 
+ 	PRINTF ("linux: booted\n");
++	zhex_bc(4, 0);
+ #endif
+ 	return linux_vm;
+ }
+@@ -280,6 +344,7 @@ int main(int argc, char *argv[]) {
+ 
+ 	// check for kernel boot errors
+ 	kerror = h2_info(INFO_ERROR);
++	zhex_bc(1, kerror);
+ 	if (kerror != KERROR_NONE) {
+ 		PRINTF("\nKernel error: %s\n\n", kerror_msg[kerror]);
+ 		print_infos();
+@@ -304,6 +369,7 @@ int main(int argc, char *argv[]) {
+ #endif
+ 
+ 	print_infos();
++	zhex_bc(2, kerror);
+ 
+ 	boot_ucos();
+ 

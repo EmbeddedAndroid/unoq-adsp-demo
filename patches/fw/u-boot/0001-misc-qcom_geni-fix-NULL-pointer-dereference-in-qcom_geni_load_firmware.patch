@@ -1,0 +1,35 @@
+From: Vandhiadevan Karunamoorthy <vandhiadevan.karunamoorthy@oss.qualcomm.com>
+Subject: [PATCH] misc: qcom_geni: fix NULL pointer dereference in qcom_geni_load_firmware()
+
+qcom_geni_fw_initialise() only populates the GENI wrapper's private
+data (fw) if it finds a firmware partition at EVT_LAST_STAGE_INIT. When
+no firmware partition is found, for example on a board with no MMC/UFS
+storage where the firmware has not been provisioned yet, fw is left
+NULL and a later GENI peripheral probe crashes dereferencing it in
+qcom_geni_load_firmware().
+
+Add a NULL check that returns -ENOENT instead, so the caller fails the
+probe gracefully rather than crashing.
+
+Signed-off-by: Vandhiadevan Karunamoorthy <vandhiadevan.karunamoorthy@oss.qualcomm.com>
+Reviewed-by: Sumit Garg <sumit.garg@oss.qualcomm.com>
+Link: https://lore.kernel.org/u-boot/20261013-series3-oem-spi-nor-init-v3-1-f621792686c7@oss.qualcomm.com/
+[unoq-adsp-demo: context refreshed for u-boot main 2b2a68fd2c84]
+---
+ drivers/misc/qcom_geni.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/misc/qcom_geni.c b/drivers/misc/qcom_geni.c
+--- a/drivers/misc/qcom_geni.c
++++ b/drivers/misc/qcom_geni.c
+@@ -419,6 +419,10 @@ int qcom_geni_load_firmware(phys_addr_t qup_base,
+ 
+ 	/* The firmware blob is the private data of the GENI wrapper (parent) */
+ 	fw = dev_get_priv(dev->parent);
++	if (!fw) {
++		dev_err(dev, "QUP firmware not available\n");
++		return -ENOENT;
++	}
+ 
+ 	if (IS_ELF(*(Elf32_Ehdr *)fw)) {
+ 		ret = read_elf(&rsc, fw, &hdr);

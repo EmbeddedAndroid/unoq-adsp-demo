@@ -1,0 +1,30 @@
+/*
+ * HEXAGON_MMU layout: the MMU code wants the H2 kernel window 4 MiB
+ * aligned and 8 MiB long, so H2 moves to 0x99c00000 (a trampoline at the
+ * carveout base jumps there) and Zephyr to 0x9a400000. The MMU maps only
+ * the image, the H2 window and the chosen console (one 4 MiB device
+ * page), so the RAM log is declared as the console to get it mapped.
+ */
+/ {
+	chosen {
+		zephyr,console = &ramlog;
+	};
+
+	reserved-memory {
+		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		hvm_kernel: hvm-kernel@99c00000 {
+			reg = <0x99c00000 DT_SIZE_M(8)>;
+		};
+	};
+
+	ramlog: ramlog@9b600000 {
+		reg = <0x9b600000 DT_SIZE_M(1)>;
+	};
+};
+
+&sram0 {
+	reg = <0x9a400000 DT_SIZE_M(16)>;
+};

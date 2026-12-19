@@ -1,0 +1,15 @@
+[Unit]
+Description=UNO Q ADSP demo: Zephyr on the ADSP, frames to the LED matrix
+DefaultDependencies=no
+After=systemd-modules-load.service
+Wants=zhex-mcu.service
+
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe spidev
+ExecStart=/usr/libexec/zhex/zhex-start.sh
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=sysinit.target

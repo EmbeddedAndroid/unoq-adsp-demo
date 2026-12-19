@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tyler Baker <forcedinductionz@gmail.com>
+Date: Sat, 19 Dec 2026 20:00:38 +0000
+Subject: [PATCH 4/4] remoteproc: qcom_q6v5_pas: vote the LPASS rails on SM6115
+
+The SM6115 ADSP, also used by QCM2290, uses adsp_resource_init, which
+lists no proxy power domains, so nothing votes LPI_CX and LPI_MX while
+the ADSP boots. Use the SM6350 resource, which proxies "lcx" and "lmx";
+its load_state is skipped as there is no AOSS QMP on these SoCs.
+
+Signed-off-by: Tyler Baker <forcedinductionz@gmail.com>
+Upstream-Status: Pending
+---
+ drivers/remoteproc/qcom_q6v5_pas.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+index ae80c978b837..9b07c1f84699 100644
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -2091,7 +2091,7 @@ static const struct of_device_id qcom_pas_of_match[] = {
+ 	{ .compatible = "qcom,shikra-cdsp-pas", .data = &shikra_cdsp_resource },
+ 	{ .compatible = "qcom,shikra-lpaicp-pas", .data = &shikra_lpaicp_resource },
+ 	{ .compatible = "qcom,shikra-mpss-pas", .data = &shikra_mpss_resource },
+-	{ .compatible = "qcom,sm6115-adsp-pas", .data = &adsp_resource_init },
++	{ .compatible = "qcom,sm6115-adsp-pas", .data = &sm6350_adsp_resource },
+ 	{ .compatible = "qcom,sm6115-cdsp-pas", .data = &cdsp_resource_init },
+ 	{ .compatible = "qcom,sm6115-mpss-pas", .data = &sc8180x_mpss_resource },
+ 	{ .compatible = "qcom,sm6350-adsp-pas", .data = &sm6350_adsp_resource },
+-- 
+2.43.0
+

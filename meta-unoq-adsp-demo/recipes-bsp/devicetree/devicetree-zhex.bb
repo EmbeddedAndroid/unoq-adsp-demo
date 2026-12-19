@@ -40,6 +40,11 @@ do_compile() {
 		fdtput -t s $o /soc@0/gpu@5900000/zap-shader status disabled
 	fi
 	fdtput -t s $o /soc@0/remoteproc@ab00000 firmware-name qcom/qcm2290/zhex-mandel.mbn
+	# qcom_q6v5_pas attaches LPI_CX and LPI_MX by these names and holds
+	# both at the top level until the DSP signals handover, which the
+	# Zephyr image never does: that vote is what lets the DSP run above
+	# 595.2 MHz.
+	[ "$(fdtget $o /soc@0/remoteproc@ab00000 power-domain-names)" = "lcx lmx" ] || bbfatal "ADSP power-domain-names missing"
 	# The open boot stack leaves the QUP serial engines without firmware;
 	# geni-se loads it from Linux, named on the wrapper node.
 	fdtput -t s $o /soc@0/geniqup@4ac0000 firmware-name qcom/qcm2290/zhex-qupv3fw.elf

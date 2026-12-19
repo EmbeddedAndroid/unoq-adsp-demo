@@ -23,23 +23,30 @@ HVX, no CMSIS-NN), one thread with the scheduler locked:
 
 - Mandelbrot: one 13x8 frame, 2x2 supersampled, Q4.28 fixed point, 256
   iterations; both report the same 54433 total iterations.
-- Edge Impulse motion classifier: one inference of a fixed "wave" window;
-  both report the same top score, wave 0.996.
+- Edge Impulse motion classifier: the public "Continuous motion
+  recognition" project 43, deployment v38 (spectral features, int8 EON
+  neural network, k-means anomaly; labels idle, snake, updown, wave).
+  One run_classifier call on a fixed synthetic 2 s "wave" window of
+  125x3 samples at 62.5 Hz; both report the same top score, wave 0.996.
 
 ## Results
 
-| | ADSP 19.2 MHz | ADSP 403.2 MHz | ADSP 595.2 MHz | STM32 160 MHz |
-|---|---|---|---|---|
-| Mandelbrot, us/frame | 39290 | 1867 | 1265 | 8891 |
-| EI inference, us | 64048 | 3064 | 2100 | 17860 |
-| Mandelbrot, core cycles/frame | 754k | 753k | 753k | 1423k |
-| EI, core cycles/inference | 1230k | 1235k | 1250k | 2858k |
-| vs STM32, Mandelbrot | 4.4x slower | 4.8x faster | 7.0x faster | 1 |
-| vs STM32, EI | 3.6x slower | 5.8x faster | 8.5x faster | 1 |
+| | ADSP 19.2 MHz | ADSP 403.2 MHz | ADSP 595.2 MHz | ADSP 998.4 MHz | STM32 160 MHz |
+|---|---|---|---|---|---|
+| Mandelbrot, us/frame | 39290 | 1867 | 1265 | 754 | 8891 |
+| EI inference, us | 64048 | 3064 | 2100 | 1250 | 17860 |
+| Mandelbrot, core cycles/frame | 754k | 753k | 753k | 753k | 1423k |
+| EI, core cycles/inference | 1230k | 1235k | 1250k | 1248k | 2858k |
+| vs STM32, Mandelbrot | 4.4x slower | 4.8x faster | 7.0x faster | 11.8x faster | 1 |
+| vs STM32, EI | 3.6x slower | 5.8x faster | 8.5x faster | 14.3x faster | 1 |
+
+729.6, 864.0 and 921.6 MHz measured 1032/1704, 871/1442 and 817/1353 us
+(Mandelbrot/EI); docs/clock.md has the per-corner checks. The corners
+above 595.2 MHz need the LPI_CX vote from the layer's kernel patches.
 
 Per clock cycle the Hexagon does 1.9x (Mandelbrot) to 2.3x (EI) the work
-of the Cortex-M33. The cycle counts at 19.2, 403.2 and 595.2 MHz agree
-within 1.6 %, so the time scales with the clock.
+of the Cortex-M33. The cycle counts from 19.2 to 998.4 MHz agree within
+1.6 %, so the time scales with the clock.
 
 Raw lines (Hexagon console /dev/ttyHEX0, STM32 console ttyHS1):
 
@@ -59,15 +66,17 @@ Raw lines (Hexagon console /dev/ttyHEX0, STM32 console ttyHS1):
     bench: mandel 1265 us/frame (min 1264), 54433 iterations
     bench: ei 2100 us/inference (min 2078), top wave 0.996
 
+    bench: adsp core 998400 kHz, 5 runs each
+    bench: mandel 754 us/frame (min 753), 54433 iterations
+    bench: ei 1250 us/inference (min 1229), top wave 0.996
+
     bench: stm32 core 160000 kHz, 10 runs each
     bench: mandel 8891 us/frame (min 8888), 54433 iterations
     bench: ei 17860 us/inference (min 17851), top wave 0.996
 
 ## What is not done
 
-- Above 595.2 MHz the LPI_CX rail would have to be raised. It sits at
-  680 mV (SVS needs 664 mV, SVS_L1 736 mV) and neither Linux nor this
-  firmware votes it; for the same reason the boot default is 403.2 MHz,
-  not 595.2 MHz. PLL details in docs/clock.md.
+- The boot default stays at 403.2 MHz; 998.4 MHz is reached with
+  `clk 998400`. PLL and rail details in docs/clock.md.
 - No HVX or tuned kernels on either side; these are like-for-like
   reference numbers, not best case.

@@ -47,17 +47,17 @@ config ZHEX_Q6_CLK_KHZ
 	help
 	  One of the Q6 corners in q6clk.c. The core rail (LPI_CX) must
 	  already be at the matching voltage corner: this firmware does not
-	  vote it with RPM and Linux does not vote it for this ADSP. It sits
-	  at 680 mV on this board, enough for 403200 (592 mV) and 595200
-	  (664 mV) only.
+	  vote it, the remoteproc driver does (the layer's kernel patches),
+	  holding LPI_CX at its top level while the DSP runs.
 
 config ZHEX_Q6_CLK_MAX_KHZ
 	int "Highest QDSP6 core clock in kHz"
 	depends on ZHEX_Q6CLK
-	default 595200
+	default 998400
 	help
-	  q6clk_set_khz refuses faster corners with -ERANGE. The default is
-	  the highest corner the unvoted LPI_CX level on this board allows.
+	  q6clk_set_khz refuses faster corners with -ERANGE. Without the
+	  LPI_CX vote the rail sits at 680 mV, which only covers 595200
+	  (664 mV); set this to 595200 for a kernel that does not vote it.
 
 config ZHEX_Q6_PLL_SRC
 	int "Core RCG source select for the QDSP6SS PLL"

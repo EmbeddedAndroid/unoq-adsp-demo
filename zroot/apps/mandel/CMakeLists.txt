@@ -20,10 +20,11 @@ if(CONFIG_ZHEX_Q6CLK)
   target_sources(app PRIVATE src/bench.c)
 endif()
 # ZHEX_MOJO_OBJ: shared/bench/zhex_bench_mandel.mojo built by
-# tools/mojo2hexagon.sh; bench times it next to the C frame.
+# tools/mojo2hexagon.sh; bench times it next to the C frame and "fx mojo"
+# runs the effect on it.
 if(ZHEX_MOJO_OBJ)
   target_sources(app PRIVATE ${ZHEX_MOJO_OBJ})
-  target_compile_definitions(app PRIVATE ZHEX_BENCH_MOJO=1)
+  target_compile_definitions(app PRIVATE ZHEX_MOJO=1)
 endif()
 
 file(GLOB_RECURSE EI_TFLM

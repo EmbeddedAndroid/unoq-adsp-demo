@@ -49,6 +49,23 @@ iterations (checked on the build host with
 
 `bench` then prints a third line, `bench: mandel-mojo`.
 
+The same object also exports the escape-time loop of the live
+Mandelbrot effect, so the demo can run on either kernel without a
+rebuild: `fx mojo` and `fx c` on /dev/ttyHEX0 switch from the next
+frame, `fx status` and the console's `zhex fx: frame` lines name the
+kernel in use, and `fx bench [runs]` times the C and the Mojo bench
+frame back to back at the current clock:
+
+    fx bench: adsp core 998399 kHz, 10 runs each, one 13x8 frame
+    fx bench: c    754 us/frame (min ...), 54433 iterations
+    fx bench: mojo 745 us/frame (min ...), 54433 iterations, 0.988 x c
+
+Without MOJO_OBJ the image is C only: `fx mojo` answers "mojo kernel
+not in this build" and `fx bench` prints the C line alone.
+tools/tests/fx-kernel-test.sh (on the build lease, needs Mojo) checks
+that both kernels give the 54433 iterations and render the same
+frames through a dive, and that a C-only build refuses `fx mojo`.
+
 The EI classifier was not ported. It is TensorFlow Lite Micro plus the
 Edge Impulse DSP blocks in C++; a Mojo version would be a rewrite of the
 spectral features and the int8 network kernels, and anything using

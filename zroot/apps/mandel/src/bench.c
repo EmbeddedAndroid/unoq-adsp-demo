@@ -1,8 +1,8 @@
 /*
- * "clk" and "bench" shell commands: read or set the QDSP6 core clock and
- * time the shared workloads (shared/bench) with the scheduler locked, so
- * the frame loop does not run in between. "hwinfo" prints what H2 read
- * from the core's configuration table, HVX included.
+ * "clk", "bench" and "fx bench" shell commands: read or set the QDSP6 core
+ * clock and time the shared workloads (shared/bench) with the scheduler
+ * locked, so the frame loop does not run in between. "hwinfo" prints what
+ * H2 read from the core's configuration table, HVX included.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,6 +14,7 @@
 #include <hexagon_vm.h>
 #include <q6clk.h>
 #include "zhex_bench.h"
+#include "app.h"
 
 static const char *const labels[] = { "idle", "snake", "updown", "wave" };
 
@@ -59,33 +60,58 @@ static int cmd_clk(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
+struct timing {
+	uint64_t sum, min;
+	uint32_t ret;
+};
+
+/* n runs of a frame function; call with the scheduler locked */
+static void time_frames(uint32_t (*fn)(void), uint32_t n, struct timing *t)
+{
+	t->sum = 0;
+	t->min = UINT64_MAX;
+	for (uint32_t i = 0; i < n; i++) {
+		uint64_t t0 = k_cycle_get_64(), d;
+
+		t->ret = fn();
+		d = k_cycle_get_64() - t0;
+		t->sum += d;
+		t->min = MIN(t->min, d);
+	}
+}
+
+/* "runs" argument, 10 if absent; the scheduler stays locked: 100 runs take
+ * 10 s at 19.2 MHz
+ */
+static int bench_runs(const struct shell *sh, const char *name, size_t argc, char **argv,
+		      uint32_t *n)
 {
 	int64_t runs = argc > 1 ? arg_u32(argv[1], 10) : 10;
-	uint32_t n = (uint32_t)runs;
-	uint64_t m_sum = 0, e_sum = 0, m_min = UINT64_MAX, e_min = UINT64_MAX;
-#ifdef ZHEX_BENCH_MOJO
-	uint64_t j_sum = 0, j_min = UINT64_MAX;
-	uint32_t j_iters = 0;
+
+	if (runs < 1 || runs > 100) {
+		shell_error(sh, "%s: expected 1..100 runs", name);
+		return -EINVAL;
+	}
+	*n = (uint32_t)runs;
+	return 0;
+}
+
+static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
+{
+	struct timing m;
+#ifdef ZHEX_MOJO
+	struct timing j;
 #endif
-	uint32_t iters = 0, score = 0, khz;
+	uint64_t e_sum = 0, e_min = UINT64_MAX;
+	uint32_t n, score = 0, khz;
 	int top = 0;
 
-	/* the scheduler stays locked: 100 runs take 10 s at 19.2 MHz */
-	if (runs < 1 || runs > 100) {
-		shell_error(sh, "bench: expected 1..100 runs");
+	if (bench_runs(sh, "bench", argc, argv, &n)) {
 		return -EINVAL;
 	}
 	khz = q6clk_measure_khz(100);
 	k_sched_lock();
-	for (uint32_t i = 0; i < n; i++) {
-		uint64_t t0 = k_cycle_get_64(), d;
-
-		iters = zhex_bench_mandel();
-		d = k_cycle_get_64() - t0;
-		m_sum += d;
-		m_min = MIN(m_min, d);
-	}
+	time_frames(zhex_bench_mandel, n, &m);
 	for (uint32_t i = 0; i < n; i++) {
 		uint64_t t0 = k_cycle_get_64(), d;
 
@@ -94,26 +120,53 @@ static int cmd_bench(const struct shell *sh, size_t argc, char **argv)
 		e_sum += d;
 		e_min = MIN(e_min, d);
 	}
-#ifdef ZHEX_BENCH_MOJO
-	for (uint32_t i = 0; i < n; i++) {
-		uint64_t t0 = k_cycle_get_64(), d;
-
-		j_iters = zhex_bench_mandel_mojo();
-		d = k_cycle_get_64() - t0;
-		j_sum += d;
-		j_min = MIN(j_min, d);
-	}
+#ifdef ZHEX_MOJO
+	time_frames(zhex_bench_mandel_mojo, n, &j);
 #endif
 	k_sched_unlock();
 	shell_print(sh, "bench: adsp core %u kHz, %u runs each", khz, n);
 	shell_print(sh, "bench: mandel %llu us/frame (min %llu), %u iterations",
-		    k_cyc_to_us_floor64(m_sum / n), k_cyc_to_us_floor64(m_min), iters);
+		    k_cyc_to_us_floor64(m.sum / n), k_cyc_to_us_floor64(m.min), m.ret);
 	shell_print(sh, "bench: ei %llu us/inference (min %llu), top %s %u.%03u",
 		    k_cyc_to_us_floor64(e_sum / n), k_cyc_to_us_floor64(e_min),
 		    top >= 0 && top < 4 ? labels[top] : "error", score / 1000, score % 1000);
-#ifdef ZHEX_BENCH_MOJO
+#ifdef ZHEX_MOJO
 	shell_print(sh, "bench: mandel-mojo %llu us/frame (min %llu), %u iterations",
-		    k_cyc_to_us_floor64(j_sum / n), k_cyc_to_us_floor64(j_min), j_iters);
+		    k_cyc_to_us_floor64(j.sum / n), k_cyc_to_us_floor64(j.min), j.ret);
+#endif
+	return 0;
+}
+
+/* "fx bench": the C and Mojo Mandelbrot frames side by side */
+int app_fx_bench(const struct shell *sh, size_t argc, char **argv)
+{
+	struct timing c;
+#ifdef ZHEX_MOJO
+	struct timing j;
+	uint64_t ratio;
+#endif
+	uint32_t n, khz;
+
+	if (bench_runs(sh, "fx bench", argc, argv, &n)) {
+		return -EINVAL;
+	}
+	khz = q6clk_measure_khz(100);
+	k_sched_lock();
+	time_frames(zhex_bench_mandel, n, &c);
+#ifdef ZHEX_MOJO
+	time_frames(zhex_bench_mandel_mojo, n, &j);
+#endif
+	k_sched_unlock();
+	shell_print(sh, "fx bench: adsp core %u kHz, %u runs each, one 13x8 frame", khz, n);
+	shell_print(sh, "fx bench: c    %llu us/frame (min %llu), %u iterations",
+		    k_cyc_to_us_floor64(c.sum / n), k_cyc_to_us_floor64(c.min), c.ret);
+#ifdef ZHEX_MOJO
+	ratio = j.sum * 1000 / MAX(c.sum, 1);
+	shell_print(sh, "fx bench: mojo %llu us/frame (min %llu), %u iterations, %llu.%03llu x c",
+		    k_cyc_to_us_floor64(j.sum / n), k_cyc_to_us_floor64(j.min), j.ret,
+		    ratio / 1000, ratio % 1000);
+#else
+	shell_print(sh, "fx bench: mojo not in this build (built without MOJO_OBJ)");
 #endif
 	return 0;
 }
@@ -137,7 +190,7 @@ static int cmd_hwinfo(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_CMD_ARG_REGISTER(clk, NULL, "[kHz [src [outputs]]] show or set the QDSP6 core clock (19200, 403200, 595200, 729600, 864000, 921600, 998400)", cmd_clk, 1, 3);
-SHELL_CMD_ARG_REGISTER(bench, NULL, "[runs] time the Mandelbrot frame and EI inference",
+SHELL_CMD_ARG_REGISTER(bench, NULL, "[runs] time the Mandelbrot frame (C and Mojo) and EI inference",
 		       cmd_bench, 1, 1);
 SHELL_CMD_ARG_REGISTER(hwinfo, NULL, "core revision, configuration and HVX units as H2 reads them",
 		       cmd_hwinfo, 1, 0);

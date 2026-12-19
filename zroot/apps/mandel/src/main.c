@@ -32,6 +32,7 @@ static K_MUTEX_DEFINE(req_lock);
 static struct zhex_params pending, latest;
 static struct fx_prog pending_prog, check_prog;
 static bool have_pending;
+static uint32_t kernel;		/* enum fx_kernel */
 
 /* Owned by the frame loop. */
 static struct zhex_params cur;
@@ -53,6 +54,27 @@ int app_request(const struct zhex_params *p, const char **why)
 	}
 	k_mutex_unlock(&req_lock);
 	return rc;
+}
+
+int app_kernel_set(uint32_t k, const char **why)
+{
+	if (fx_kernel_check(k, why)) {
+		return -1;
+	}
+	k_mutex_lock(&req_lock, K_FOREVER);
+	kernel = k;
+	k_mutex_unlock(&req_lock);
+	return 0;
+}
+
+uint32_t app_kernel(void)
+{
+	uint32_t k;
+
+	k_mutex_lock(&req_lock, K_FOREVER);
+	k = kernel;
+	k_mutex_unlock(&req_lock);
+	return k;
 }
 
 void app_params(struct zhex_params *p)
@@ -91,18 +113,25 @@ static void effect_start(void)
 
 static void take_pending(void)
 {
-	bool restart;
+	bool restart, pend, new_kernel;
 
 	k_mutex_lock(&req_lock, K_FOREVER);
-	if (!have_pending) {
-		k_mutex_unlock(&req_lock);
+	new_kernel = ctx.kernel != kernel;
+	ctx.kernel = kernel;
+	pend = have_pending;
+	if (pend) {
+		restart = pending.effect != cur.effect || pending.seed != cur.seed;
+		cur = pending;
+		prog = pending_prog;
+		have_pending = false;
+	}
+	k_mutex_unlock(&req_lock);
+	if (new_kernel) {
+		printk("fx: mandel kernel %s\n", fx_kernels[ctx.kernel].name);
+	}
+	if (!pend) {
 		return;
 	}
-	restart = pending.effect != cur.effect || pending.seed != cur.seed;
-	cur = pending;
-	prog = pending_prog;
-	have_pending = false;
-	k_mutex_unlock(&req_lock);
 	ctx.speed = cur.speed;
 	if (restart) {
 		effect_start();
@@ -252,7 +281,9 @@ int main(void)
 		stats.worst_us = worst;
 		k_mutex_unlock(&req_lock);
 		if (seq % STATS_FRAMES == 0) {
-			printk("zhex fx: frame %u effect %s avg %u us worst %u us\n", seq, e->name,
+			printk("zhex fx: frame %u effect %s%s%s avg %u us worst %u us\n", seq,
+			       e->name, cur.effect == ZHEX_FX_MANDEL ? " kernel " : "",
+			       cur.effect == ZHEX_FX_MANDEL ? fx_kernels[ctx.kernel].name : "",
 			       total / STATS_FRAMES, worst);
 			total = worst = 0;
 		}

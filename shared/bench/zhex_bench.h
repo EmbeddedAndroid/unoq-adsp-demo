@@ -22,6 +22,11 @@ uint32_t zhex_bench_mandel(void);
 /* The same frame from zhex_bench_mandel.mojo */
 uint32_t zhex_bench_mandel_mojo(void);
 
+/* Escape time of c = cr + i ci in Q4.28, at most max_iter iterations: the
+ * live effect's loop (fx_mandel.c) from zhex_bench_mandel.mojo.
+ */
+uint32_t zhex_mandel_iterate_mojo(int32_t cr, int32_t ci, uint32_t max_iter);
+
 /* One classification of the fixed "wave" window; returns the top class
  * index, or -1 on a classifier error. *score is its score in 1/1000.
  */

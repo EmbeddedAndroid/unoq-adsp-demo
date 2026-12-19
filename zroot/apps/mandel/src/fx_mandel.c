@@ -12,9 +12,17 @@
  * past the fixed-point precision every LED escapes alike, and a zoom into
  * a mini-brot ends inside the set.
  *
+ * The escape-time loop is the C one below or, with ZHEX_MOJO, the same
+ * loop in Mojo (shared/bench/zhex_bench_mandel.mojo); c->kernel picks one
+ * per frame.
+ *
  * SPDX-License-Identifier: Apache-2.0
  */
+#include <string.h>
 #include "fx.h"
+#ifdef ZHEX_MOJO
+#include "zhex_bench.h"
+#endif
 
 #define SS		2
 #define MAX_ITER	256
@@ -41,7 +49,7 @@ static inline int32_t qmul(int32_t a, int32_t b)
 	return (int32_t)(((int64_t)a * b) >> FRAC);
 }
 
-static uint32_t iterate(int32_t cr, int32_t ci)
+static uint32_t iterate(int32_t cr, int32_t ci, uint32_t limit)
 {
 	int32_t zr = 0, zi = 0;
 	int64_t zr2 = 0, zi2 = 0;
@@ -52,7 +60,7 @@ static uint32_t iterate(int32_t cr, int32_t ci)
 	 * squares can reach 49 and are only bounded once tested, so keep them
 	 * in 64 bits.
 	 */
-	while (n < max_iter && zr2 + zi2 <= 4LL * ONE) {
+	while (n < limit && zr2 + zi2 <= 4LL * ONE) {
 		zi = 2 * qmul(zr, zi) + ci;
 		zr = (int32_t)(zr2 - zi2) + cr;
 		zr2 = ((int64_t)zr * zr) >> FRAC;
@@ -60,6 +68,39 @@ static uint32_t iterate(int32_t cr, int32_t ci)
 		n++;
 	}
 	return n;
+}
+
+const struct fx_kernel_impl fx_kernels[FX_KERNEL_COUNT] = {
+	[FX_KERNEL_C] = { "c", iterate },
+#ifdef ZHEX_MOJO
+	[FX_KERNEL_MOJO] = { "mojo", zhex_mandel_iterate_mojo },
+#else
+	[FX_KERNEL_MOJO] = { "mojo", NULL },
+#endif
+};
+
+int fx_kernel_lookup(const char *name)
+{
+	for (int k = 0; k < FX_KERNEL_COUNT; k++) {
+		if (strcmp(name, fx_kernels[k].name) == 0) {
+			return k;
+		}
+	}
+	return -1;
+}
+
+int fx_kernel_check(uint32_t k, const char **why)
+{
+	if (k >= FX_KERNEL_COUNT) {
+		*why = "unknown kernel";
+		return -1;
+	}
+	if (!fx_kernels[k].iterate) {
+		*why = "mojo kernel not in this build (built without MOJO_OBJ)";
+		return -1;
+	}
+	*why = NULL;
+	return 0;
 }
 
 void fx_mandel_start(struct fx_ctx *c)
@@ -77,6 +118,12 @@ void fx_mandel_render(struct fx_ctx *c, uint8_t *pix)
 	/* escape-time key per LED, 0 = inside the set */
 	uint32_t key[ZHEX_NPIX], lit = 0, kmin = UINT32_MAX, kmax = 0;
 	int32_t cx = targets[target][0], cy = targets[target][1];
+	uint32_t (*it)(int32_t, int32_t, uint32_t) =
+		c->kernel < FX_KERNEL_COUNT ? fx_kernels[c->kernel].iterate : NULL;
+
+	if (!it) {
+		it = iterate;
+	}
 
 	for (uint32_t y = 0; y < ZHEX_H; y++) {
 		for (uint32_t x = 0; x < ZHEX_W; x++) {
@@ -87,8 +134,9 @@ void fx_mandel_render(struct fx_ctx *c, uint8_t *pix)
 					/* sub-sample offset from the centre, in 1/(2*SS) LED units */
 					int32_t px = (int32_t)(2 * SS * x + 2 * sx + 1) - (int32_t)(ZHEX_W * SS);
 					int32_t py = (int32_t)(2 * SS * y + 2 * sy + 1) - (int32_t)(ZHEX_H * SS);
-					uint32_t n = iterate(cx + (int32_t)(((int64_t)px * scale) / (2 * SS)),
-							     cy + (int32_t)(((int64_t)py * scale) / (2 * SS)));
+					uint32_t n = it(cx + (int32_t)(((int64_t)px * scale) / (2 * SS)),
+							cy + (int32_t)(((int64_t)py * scale) / (2 * SS)),
+							max_iter);
 
 					if (n < max_iter) {
 						esc++;

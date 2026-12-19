@@ -13,8 +13,8 @@
 # mandel (apps/mandel + SMP2P ready; the Edge Impulse export and picolibc
 # from tools/setup-vm.sh).
 # MOJO_OBJ (a /work path from tools/mojo2hexagon.sh) adds the Mojo
-# Mandelbrot to mandel's bench; APP_OPT (e.g. -O3) compiles the app with
-# extra optimisation flags.
+# Mandelbrot to mandel's bench and as the "fx mojo" kernel; APP_OPT (e.g.
+# -O3) compiles the app with extra optimisation flags.
 set -euo pipefail
 FP=${1:?fingerprint}
 git config --global --add safe.directory "*"

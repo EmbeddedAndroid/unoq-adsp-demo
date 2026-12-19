@@ -22,6 +22,7 @@ struct fx_ctx {
 	const struct fx_prog *prog;
 	uint32_t compute_hint;	/* effect-defined value for the frame record */
 	uint32_t shown;		/* effect on the panel; auto sets the one it runs */
+	uint32_t kernel;	/* enum fx_kernel: Mandelbrot escape-time loop */
 };
 
 struct fx_effect {
@@ -47,6 +48,21 @@ void fx_post(const struct zhex_params *p, uint8_t *pix);
 /* Mandelbrot (fx_mandel.c) */
 void fx_mandel_start(struct fx_ctx *c);
 void fx_mandel_render(struct fx_ctx *c, uint8_t *pix);
+
+/*
+ * Escape-time loops the Mandelbrot effect can run, chosen at run time. The
+ * Mojo one is linked only when the app is built with ZHEX_MOJO (MOJO_OBJ
+ * in tools/build-adsp.sh); otherwise its iterate is NULL.
+ */
+enum fx_kernel { FX_KERNEL_C, FX_KERNEL_MOJO, FX_KERNEL_COUNT };
+struct fx_kernel_impl {
+	const char *name;
+	uint32_t (*iterate)(int32_t cr, int32_t ci, uint32_t max_iter);
+};
+extern const struct fx_kernel_impl fx_kernels[FX_KERNEL_COUNT];
+int fx_kernel_lookup(const char *name);
+/* 0 if kernel k is in this build, else -1 and *why set */
+int fx_kernel_check(uint32_t k, const char **why);
 
 /*
  * Edge Impulse effect: the classifier (ei.cpp) publishes each inference;

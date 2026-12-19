@@ -175,6 +175,8 @@ static int cmd_status(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "expr \"%s\"", p.expr);
 	shell_print(sh, "text \"%s\"", p.text);
 	shell_print(sh, "ei input %s", ei_inputs[p.ei_input]);
+	shell_print(sh, "mandel kernel %s (mojo %s)", fx_kernels[app_kernel()].name,
+		    fx_kernels[FX_KERNEL_MOJO].iterate ? "built in" : "not built");
 	shell_print(sh, "frame %u, last %u us, worst %u us this minute", s.frames, s.last_us,
 		    s.worst_us);
 	return 0;
@@ -281,7 +283,35 @@ static int cmd_effect(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-/* fx subcommands: the parameter commands, then one per effect in fx_effects */
+/* "fx c", "fx mojo": the Mandelbrot effect with that escape-time kernel */
+static int cmd_kernel(const struct shell *sh, size_t argc, char **argv)
+{
+	struct zhex_params p;
+	const char *why;
+	int k = fx_kernel_lookup(argv[0]);
+
+	if (k < 0) {
+		shell_error(sh, "fx: unknown kernel");
+		return -EINVAL;
+	}
+	/* kernel first, so the first Mandelbrot frame already runs on it */
+	if (app_kernel_set((uint32_t)k, &why)) {
+		shell_error(sh, "fx: %s", why);
+		return -EINVAL;
+	}
+	app_params(&p);
+	p.effect = ZHEX_FX_MANDEL;
+	if (apply(sh, &p)) {
+		return -EINVAL;
+	}
+	shell_print(sh, "fx: mandel, %s kernel", fx_kernels[k].name);
+	return 0;
+}
+
+/*
+ * fx subcommands: the parameter commands, the kernel commands, then one per
+ * effect in fx_effects
+ */
 static const struct shell_static_entry fx_cmds[] = {
 	{ .syntax = "list", .help = "list the effects", .handler = cmd_list,
 	  .args = { 1, 0 } },
@@ -295,6 +325,14 @@ static const struct shell_static_entry fx_cmds[] = {
 	  .handler = cmd_contrast, .args = { 2, 0 } },
 	{ .syntax = "seed", .help = "<n> random seed, restarts the effect", .handler = cmd_seed,
 	  .args = { 2, 0 } },
+	{ .syntax = "c", .help = "Mandelbrot with the C kernel", .handler = cmd_kernel,
+	  .args = { 1, 0 } },
+	{ .syntax = "mojo", .help = "Mandelbrot with the Mojo kernel", .handler = cmd_kernel,
+	  .args = { 1, 0 } },
+#ifdef CONFIG_ZHEX_Q6CLK
+	{ .syntax = "bench", .help = "[runs] time the C and Mojo Mandelbrot frames",
+	  .handler = app_fx_bench, .args = { 1, 1 } },
+#endif
 };
 
 static void fx_get(size_t idx, struct shell_static_entry *e)
@@ -318,4 +356,6 @@ static void fx_get(size_t idx, struct shell_static_entry *e)
 }
 
 SHELL_DYNAMIC_CMD_CREATE(sub_fx, fx_get);
-SHELL_CMD_REGISTER(fx, &sub_fx, "LED matrix effects", cmd_status);
+SHELL_CMD_REGISTER(fx, &sub_fx,
+		   "LED matrix effects; \"fx c\" or \"fx mojo\" picks the Mandelbrot kernel",
+		   cmd_status);

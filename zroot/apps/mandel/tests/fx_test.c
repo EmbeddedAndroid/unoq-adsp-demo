@@ -1,8 +1,9 @@
 /*
  * Host unit test for the effect code (fx*.c): formula compiler and
  * evaluator including the failure paths, parameter checks, the post
- * stage, every effect rendered for a while within 0..15, the ei dashboard
- * and the ei motion windows.
+ * stage, every effect rendered for a while within 0..15, the ei dashboard,
+ * the ei motion windows and the Mandelbrot kernel selection (a C-only
+ * build: "fx mojo" must be refused).
  *   cc -O2 -Wall -I../../../../shared -I../src -o fx_test fx_test.c ../src/fx*.c \
  *      ../src/ei_motion.c -lm
  *
@@ -610,12 +611,35 @@ static void test_effects(void)
 	s = run(ZHEX_FX_RAIN, 400, &p, -1);
 }
 
+static void test_kernels(void)
+{
+	const char *why = "unset";
+
+	CHECK(fx_kernel_lookup("c") == FX_KERNEL_C && fx_kernel_lookup("mojo") == FX_KERNEL_MOJO,
+	      "kernel names");
+	CHECK(fx_kernel_lookup("C") == -1 && fx_kernel_lookup("") == -1 &&
+	      fx_kernel_lookup("mojox") == -1, "unknown kernel names refused");
+	CHECK(fx_kernel_check(FX_KERNEL_C, &why) == 0 && why == NULL, "C kernel always built");
+	CHECK(fx_kernel_check(FX_KERNEL_COUNT, &why) == -1 && why && strstr(why, "unknown"),
+	      "kernel index out of range refused");
+#ifdef ZHEX_MOJO
+	CHECK(fx_kernel_check(FX_KERNEL_MOJO, &why) == 0 && fx_kernels[FX_KERNEL_MOJO].iterate,
+	      "Mojo kernel built in");
+#else
+	why = NULL;
+	CHECK(fx_kernel_check(FX_KERNEL_MOJO, &why) == -1 && why &&
+	      strstr(why, "not in this build") && !fx_kernels[FX_KERNEL_MOJO].iterate,
+	      "C-only build refuses the Mojo kernel: %s", why ? why : "-");
+#endif
+}
+
 int main(void)
 {
 	test_expr();
 	test_params();
 	test_post();
 	test_effects();
+	test_kernels();
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

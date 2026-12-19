@@ -163,7 +163,8 @@ the board:
 - `microcom /dev/ttyHEX0` (Ctrl-X quits), Enter for the `zhex:~$`
   prompt: `fx list`, `fx auto`, `fx spectrum`, `fx mandel`,
   `fx text "HELLO"`, `fx expr "sin(t-hypot(x-6,y-3.5))"`,
-  `fx ei wave`, `fx speed 10..400`, `fx bright 1..15`, `fx status`.
+  `fx ei wave`, `fx mojo` and `fx c` (Mandelbrot on the Mojo or the C
+  kernel), `fx bench`, `fx speed 10..400`, `fx bright 1..15`, `fx status`.
 - From Linux: `zhex-relay set effect=fire speed=150`; `zhex-ei-watch`
   prints one line per Edge Impulse inference with the A53 load;
   `cat /run/zhex/status` shows the frame and CRC echo counters.
@@ -179,6 +180,7 @@ STM32 and what debugs Zephyr on Hexagon.
     cc -O2 -Wall -I shared -I zroot/apps/mandel/src -o fx_test \
         zroot/apps/mandel/tests/fx_test.c zroot/apps/mandel/src/fx*.c \
         zroot/apps/mandel/src/ei_motion.c -lm && ./fx_test
+    sh tools/tests/fx-kernel-test.sh                # C and Mojo kernels agree (needs Mojo)
     sh relay/tests/shm_str_test.sh
     sh relay/tests/ei_watch_test.sh
     bash tools/ei-host-test.sh EI_DIR OUT          # model check of the motion windows

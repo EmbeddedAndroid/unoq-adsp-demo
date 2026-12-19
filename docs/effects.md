@@ -24,6 +24,8 @@ the parameters in force.
 | `fx list` | effects, `*` marks the one running |
 | `fx auto` | attract loop (boot default): a pass of the text banner, then fire, ripple, life and rain for 12 s each at `fx speed 100` |
 | `fx mandel` | Mandelbrot deep zoom, the heavy compute scene |
+| `fx mojo`, `fx c` | Mandelbrot with the Mojo or the C escape-time loop (C at boot); the kernel stays chosen for later `fx mandel`. A build without the Mojo object refuses `fx mojo` and keeps C |
+| `fx bench [runs]` | times one Mandelbrot frame with each kernel at the current clock (default 10 runs, 1..100), see docs/bench.md |
 | `fx ramp` | brightness test, see below |
 | `fx rain`, `fx ripple`, `fx life` | falling drops, spreading rings, Game of Life with fading trails |
 | `fx text "HELLO"` | scrolling text (A-Z, 0-9, `!',-.:?`), `fx text` alone keeps the last text; the attract loop shows the same text (default `ZEPHYR ON HEXAGON`) |
@@ -35,7 +37,7 @@ the parameters in force.
 | `fx bright 1..15` | peak level; lit LEDs stay lit |
 | `fx contrast 0..15` | levels below this are off |
 | `fx seed N` | random seed (rain, ripple, life, fire, spectrum noise); restarts the effect |
-| `fx status` | parameters, frame number, render time |
+| `fx status` | parameters, Mandelbrot kernel (and whether Mojo is built in), frame number, render time |
 
 Out-of-range values and bad formulas are refused with a message and
 change nothing.
